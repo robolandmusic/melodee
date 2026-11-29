@@ -281,6 +281,9 @@ static uint32_t ed_bk_commit_inner(void)
         /* The musical archive contains preferences/template, not device keys.
          * Reattach this device's BLE trailer on the next quiet A/B save. */
         persist_pending = 1; mb_revision++;
+#else
+        /* Fork (no Bluetooth): the same for the trailer this build only keeps (project.c ble_kept). */
+        if (ble_kept_on) { persist_pending = 1; ble_kept_dirty = 1; }
 #endif
 #endif
     }

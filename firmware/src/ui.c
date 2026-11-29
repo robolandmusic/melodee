@@ -225,7 +225,9 @@ static struct {
     int16_t roll_bpm;            /* the BPM last drawn */
 } ui;
 
-static int designer_on(void) { return ui.designer_mode != 0; }
+/* Fork: the sound designer is removed. Its entries (the sound sheets' row, the menu's item) are gone and it is
+ * never on, so the compiler drops ui_designer.c's code. (Melodee: return ui.designer_mode != 0.) */
+static int designer_on(void) { return 0; }
 static void designer_open(void);
 static void designer_draw(void);
 static int designer_screen(void);

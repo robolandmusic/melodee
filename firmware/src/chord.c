@@ -44,8 +44,18 @@ static int chord_kit(const track_t *t)
     return e->oneshot || (e->keys && e->keys(t, 0) >= 0);
 }
 
-#include "chord_auto.c"
-#include "chord_melody.c"
+/* Fork: the smart chords (AUTO and AUTO2: Melodee's chord_auto.c, chord_melody.c) are removed. Their stored values
+ * (CH_AUTO 10, CH_MELODY 11) stay reserved and play the key alone, as CHRD OFF does. The sequencer and the recorder
+ * still report notes and time to the harmony tracker; these empty ones take those calls. */
+static void chord_auto_forget(uint32_t k) { (void)k; }
+static void chord_auto_tick(uint32_t samples) { (void)samples; }
+static void chord_auto_observe(const track_t *t, uint32_t note) { (void)t; (void)note; }
+/* CHRD as the track plays it: a removed smart mode (or a value past the list) is OFF */
+static uint32_t chord_mode(const track_t *t)
+{
+    uint32_t mode = (uint32_t)t->p[P_CHRD];
+    return mode >= CH_AUTO ? CH_OFF : mode;
+}
 
 /* the tones of the chord (semitones above *root, ascending, iv[0] = 0) -> their number; DIA may move *root
  * down onto the scale */
@@ -102,19 +112,15 @@ static uint32_t chord_tones(const track_t *t, uint32_t mode, int32_t *root, int3
 static uint32_t chord_make(const track_t *t, uint32_t root, uint8_t *out, int32_t *rp, uint16_t *maskp)
 {
     int32_t iv[CHORD_MAX + 1u], r = (int32_t)root, x;
-    uint32_t mode = (uint32_t)t->p[P_CHRD], n, i, j, m = 0;
+    uint32_t mode = chord_mode(t), n, i, j, m = 0;
     int32_t period = (int32_t)scale_note_period(t);
     uint16_t mask = 0;
     *rp = r;
     *maskp = 0;
-    int automatic = mode == CH_AUTO || mode == CH_MELODY;
-    if (automatic && micro_scale(t)) *maskp = 1;
-    if (!mode || mode > CH_MELODY || chord_kit(t) || (automatic && micro_scale(t))) {
+    if (!mode || chord_kit(t)) {                        /* (fork: the removed AUTO / AUTO2 are OFF, chord_mode) */
         out[0] = (uint8_t)root;
         return 1;
     }
-    if (mode == CH_AUTO) return chord_auto_make(t, root, out, rp, maskp);
-    if (mode == CH_MELODY) return chord_melody_make(t, root, out, rp, maskp);
     n = chord_tones(t, mode, &r, iv);
     for (i = 0; i < n; i++)
         mask |= (uint16_t)(1u << (micro_active(t) ?
@@ -178,9 +184,7 @@ static uint32_t chord_build(track_t *t, uint32_t root, uint8_t *out)
     int32_t r;
     uint16_t mask;
     uint32_t m = chord_make(t, root, out, &r, &mask), i, k = trk_index(t);
-    if (t->p[P_CHRD] == CH_AUTO && !micro_scale(t) && !chord_kit(t) && trk_vmode(t) == V_POLY)
-        chord_auto_remember(t, r, mask, out, m);
-    if (m > 1u || t->p[P_CHRD] == CH_MELODY) {
+    if (m > 1u) {
         chord_last[k].root = (uint8_t)clamp(r, 0, 127);
         chord_last[k].mask = mask;
         chord_last[k].n = (uint8_t)m;
@@ -262,13 +266,6 @@ static uint32_t chord_strum_begin(track_t *t, uint8_t *notes, uint32_t n, chord_
     if (t->p[P_STROKE] == 2) up = chord_alternate[trk_index(t)]++ & 1u;
     if (up) for (uint32_t i = 0; i < n / 2u; i++) {
         uint8_t x = notes[i]; notes[i] = notes[n - 1u - i]; notes[n - 1u - i] = x;
-    }
-    if (!up && t->p[P_CHRD] == CH_MELODY && !micro_scale(t)) {
-        /* The melody sounds on the press; DOWN/UP/ALT order its accompaniment.
-         * Freeze that order here so later mode changes cannot delay the tune. */
-        uint8_t melody = notes[n - 1u];
-        for (uint32_t i = n - 1u; i; i--) notes[i] = notes[i - 1u];
-        notes[0] = melody;
     }
     s->total = (uint8_t)n; s->rate = (uint8_t)rate; s->vel = (uint8_t)vel;
     s->beat = seq_beat_samples();

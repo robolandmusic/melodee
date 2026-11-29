@@ -70,6 +70,23 @@ int main(void)
     bad += check("template save asks before replacing old template", ui.confirm == CF_OLD_TEMPLATE && same_object(OBJ_SETTINGS, legacy_template, sizeof legacy_template));
     ui.confirm = 0; settings_old_accept(); template_save();
     bad += check("accepted template save writes current template", template_used() && !template_old() && !tmpl_dirty);
+
+    /* Fork (built without Bluetooth): a record saved by a build with it ends in a 212-byte tagged trailer (pairing
+     * keys, calibration). It is neither a damaged template nor lost. */
+    reset(); memset(&prefs, 0, sizeof prefs); settings_export(&prefs);
+    uint8_t with_ble[sizeof(persist_t) + BLE_KEPT_SIZE]; memcpy(with_ble, &prefs, sizeof prefs);
+    for (uint32_t i = 0; i < BLE_KEPT_SIZE; i++) with_ble[sizeof prefs + i] = (uint8_t)(i * 7u + 3u);
+    uint32_t ble_magic = BLE_KEPT_MAGIC; memcpy(with_ble + sizeof with_ble - 4u, &ble_magic, 4);
+    st_save(OBJ_SETTINGS, with_ble, sizeof with_ble); persist_boot();
+    bad += check("fork: a Bluetooth build's settings trailer is not an old template", !template_old() && ble_kept_on && !ble_kept_dirty && persist_saved.magic == PERSIST_MAGIC);
+    settings.palette = settings.palette == 2 ? 1 : 2; settings_save();
+    uint8_t got_ble[4096]; int got_n = st_load(OBJ_SETTINGS, got_ble, sizeof got_ble);
+    bad += check("fork: a settings save writes the trailer back byte for byte", !persist_pending && got_n == (int)sizeof with_ble &&
+                 !memcmp(got_ble + sizeof prefs, with_ble + sizeof prefs, BLE_KEPT_SIZE));
+    reset(); memset(&prefs, 0, sizeof prefs); settings_export(&prefs);
+    st_save(OBJ_SETTINGS, &prefs, sizeof prefs); persist_boot();
+    settings.palette = settings.palette == 2 ? 1 : 2; settings_save();
+    bad += check("fork: settings saved without Bluetooth gain no trailer", !ble_kept_on && st_load(OBJ_SETTINGS, got_ble, sizeof got_ble) == (int)sizeof prefs);
     printf("%s\n", bad ? "STORAGE SAFETY TEST FAILED" : "storage safety test passed");
     return bad != 0;
 }

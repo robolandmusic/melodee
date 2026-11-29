@@ -1409,6 +1409,19 @@ static uint8_t persist_repair;                  /* boot repair must retry even w
 static uint32_t persist_retry_ms;
 #endif
 
+/* Fork (built without Bluetooth): a settings record saved by a build with it ends in midi_ble.h's tagged trailer
+ * (the pairing keys and the radio's calibration copy, "BLE1" in its last four bytes). Read without it, the template
+ * before it would look damaged. It is kept byte for byte and written back after the settings and template, so a
+ * return to a build with Bluetooth finds its keys and calibration. ble_kept_dirty: the stored record lost it (a
+ * backup restore writes settings alone) and the next quiet save puts it back. */
+#define BLE_KEPT_SIZE 212u
+#define BLE_KEPT_MAGIC 0x31454C42u
+#if MELODEE_BLE
+_Static_assert(sizeof(mel_ble_saved_t) == BLE_KEPT_SIZE && MEL_BLE_MAGIC == BLE_KEPT_MAGIC, "the trailer a build without Bluetooth keeps");
+#elif MELODEE_FLASH
+static uint8_t ble_kept[BLE_KEPT_SIZE];
+static uint8_t ble_kept_on, ble_kept_dirty;
+#endif
 #if MELODEE_FLASH
 static int settings_write_record(uint32_t n)
 {
@@ -1424,12 +1437,22 @@ static int settings_write_record(uint32_t n)
     if (!rc) mb_committed = revision;
     return rc;
 #else
+    if (ble_kept_on) {
+        uint8_t *dst = proj_wire_borrow();
+        memcpy(dst, &set_rec, n);
+        memcpy(dst + n, ble_kept, BLE_KEPT_SIZE);
+        int rc = st_save(OBJ_SETTINGS, dst, n + BLE_KEPT_SIZE);
+        if (!rc) ble_kept_dirty = 0;
+        return rc;
+    }
     return st_save(OBJ_SETTINGS, &set_rec, n);
 #endif
 }
 #endif
 #if MELODEE_BLE && MELODEE_FLASH
 _Static_assert(sizeof set_rec + sizeof mb_saved <= ST_SECTOR - sizeof(st_hdr_t), "BLE settings and template fit A/B settings sectors");
+#elif MELODEE_FLASH
+_Static_assert(sizeof set_rec + BLE_KEPT_SIZE <= ST_SECTOR - sizeof(st_hdr_t), "settings, template and the kept Bluetooth trailer fit A/B settings sectors");
 #endif
 
 static void persist_boot(void)                    /* before settings_init / panel_init */
@@ -1462,6 +1485,14 @@ static void persist_boot(void)                    /* before settings_init / pane
             memcpy(&saved, (const uint8_t *)&proj_wire_u + n - sizeof saved, sizeof saved);
             if (saved.magic == MEL_BLE_MAGIC) { mb_saved = saved; n -= sizeof saved; }
         }
+#else
+        ble_kept_on = ble_kept_dirty = 0;
+        if (n >= (int)(sizeof p + BLE_KEPT_SIZE)) {     /* (a build with Bluetooth saved it: its trailer, kept) */
+            const uint8_t *tail = (const uint8_t *)&proj_wire_u + n - BLE_KEPT_SIZE;
+            uint32_t magic;
+            memcpy(&magic, tail + BLE_KEPT_SIZE - 4u, 4);
+            if (magic == BLE_KEPT_MAGIC) { memcpy(ble_kept, tail, BLE_KEPT_SIZE); ble_kept_on = 1; n -= (int)BLE_KEPT_SIZE; }
+        }
 #endif
         int tail_ok = n == (int)sizeof p || (n > (int)sizeof p &&
             tmpl_blob_schema((const uint8_t *)&proj_wire_u + sizeof p, (uint32_t)n - sizeof p));
@@ -1485,6 +1516,8 @@ static void persist_boot(void)                    /* before settings_init / pane
         if (foreign) {
 #if MELODEE_BLE
             memset(&mb_saved, 0, sizeof mb_saved);
+#else
+            ble_kept_on = ble_kept_dirty = 0;
 #endif
             memset(&p, 0, sizeof p);
             p.magic = PERSIST_MAGIC;
@@ -1600,6 +1633,8 @@ static void settings_poll(void)
     if (!persist_repair && !memcmp(&p, &persist_saved, sizeof p) && !tmpl_dirty
 #if MELODEE_BLE
         && mb_revision == mb_committed
+#else
+        && !ble_kept_dirty
 #endif
         ) {
         persist_pending = 0;

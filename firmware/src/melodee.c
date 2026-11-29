@@ -36,7 +36,8 @@
 #define MELODEE_UART 1           /* TRS MIDI IN on UART1 / PH8 */
 #endif
 #ifndef MELODEE_BLE
-#define MELODEE_BLE 1           /* Optimist LE MIDI: one bidirectional peripheral or central link */
+#define MELODEE_BLE 0           /* Fork: built without Bluetooth MIDI (Melodee: 1, Optimist LE MIDI). A settings
+                                 * record's Bluetooth trailer is kept as it is (project.c ble_kept) */
 #endif
 #ifndef MELODEE_ID
 #define MELODEE_ID "FM-1_900"    /* package identity (build.py: the .fwsc marker string) */

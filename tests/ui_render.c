@@ -2422,8 +2422,7 @@ int main(int argc, char **argv)
     sweep_list_rows();
     sweep_columns();
     render_pixel = 0;
-    library_note_sweep(out);
-    designer_sweep(out);
+    library_note_sweep(out);                        /* (fork: no designer_sweep, the sound designer is removed) */
     {   /* every FM6 chart (the lint above, fmp_check, runs on each), in MONO: gray */
         uint32_t a, e, c0 = fmp_charts;
         for (e = FM6_MODERN; e <= FM6_OPL; e++)
