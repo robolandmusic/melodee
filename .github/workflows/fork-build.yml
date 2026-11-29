@@ -1,0 +1,102 @@
+name: Fork build
+
+# Builds this fork's firmware and runs the host and web tests. Nothing is published:
+# the installable package and the test log are kept as workflow artifacts only.
+# The steps follow nightly.yml (pinned toolchain and SDK) with the release build flags.
+
+on:
+  push:
+    branches: [fork, 'fork-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      JIELI_TOOLCHAIN: ${{ github.workspace }}/.nightly-deps/jieli/toolchain
+      AC79_SDK: ${{ github.workspace }}/.nightly-deps/sdk
+      PARALLEL: '2'
+      MELODEE_DUAL_CORE: '1'
+      MELODEE_CORE1_FALLBACK: '0'
+      MELODEE_RAM_AUDIO: '1'
+      MELODEE_CACHE_RAM: '1'
+      MELODEE_ADMISSION: '0'
+      MELODEE_AUDIO_PROFILE: '0'
+      MELODEE_AUDIO_BENCH: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libharfbuzz-dev libfribidi-dev libraqm-dev
+          python -m pip install -r tools/requirements-build.txt mido
+          npm ci --prefix web
+      - uses: actions/cache@v4
+        with:
+          path: .nightly-deps
+          key: jieli-linux-sdk-d179b448-v1
+      - name: Fetch pinned SDK and toolchain
+        run: |
+          if [ ! -x "$JIELI_TOOLCHAIN/pi32v2/bin/clang" ]; then
+            tools/get_toolchain.sh "$GITHUB_WORKSPACE/.nightly-deps/jieli"
+          fi
+          if [ ! -d "$AC79_SDK/.git" ]; then
+            git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$AC79_SDK"
+          fi
+          test "$(git -C "$AC79_SDK" rev-parse HEAD)" = d179b4484759423312073f5fbb232501aa491047
+      - name: Build firmware
+        run: |
+          set -o pipefail
+          ./build.sh 2>&1 | tee build-firmware.log
+          git rev-parse HEAD > build/fork-commit.txt
+          (cd build && sha256sum melodee.fwsc melodee.bin > SHA256SUMS-fork)
+      - name: Keep the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.run_number }}
+          path: build-firmware.log
+          if-no-files-found: ignore
+      # Uploaded before the tests run: a package from a run whose tests failed is NOT safe to install.
+      - name: Keep the firmware package (untested until the next step passes)
+        uses: actions/upload-artifact@v4
+        with:
+          name: melodee-fork-${{ github.run_number }}
+          path: |
+            build/melodee.fwsc
+            build/melodee.bin
+            build/melodee-res.bin
+            build/fork-commit.txt
+            build/SHA256SUMS-fork
+            LICENSE
+            LICENSING.md
+            LICENSES
+      - name: Host and web tests
+        run: |
+          set -o pipefail
+          tests/run_tests.sh 2>&1 | tee host-tests.log
+      - name: Keep the test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-tests-${{ github.run_number }}
+          path: |
+            host-tests.log
+            build/host/log
+          if-no-files-found: ignore
