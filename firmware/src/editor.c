@@ -1077,7 +1077,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             else {
                 for (uint32_t row = 0; row < a[1]; row++) {
                     for (uint32_t k = 0; k < ED_TRK; k++) if (a[2u + row * 5u + k] > CHAIN_HOLD || (a[2u + row * 5u + k] == CHAIN_HOLD && (!row || a[2u + (row-1u) * 5u + k] == CHAIN_REST))) rc = 1;
-                    if (!a[6u + row * 5u] || a[6u + row * 5u] > 16u) rc = 1;
+                    if (!a[6u + row * 5u] || a[6u + row * 5u] > CHAIN_REPEAT_MAX) rc = 1;
                 }
                 if (!rc) {
                     uint8_t loop = chain_config.rsv[CHAIN_LOOP];
@@ -1120,7 +1120,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
                     c.row[i].repeat = a[3u + 2u * i];
                 }
                 for (i = 0; i < c.count; i++)
-                    if (c.row[i].slot > CHAIN_HOLD || !c.row[i].repeat || c.row[i].repeat > 16u ||
+                    if (c.row[i].slot > CHAIN_HOLD || !c.row[i].repeat || c.row[i].repeat > CHAIN_REPEAT_MAX ||
                         (c.row[i].slot == CHAIN_HOLD && (!i || c.row[i-1u].slot == CHAIN_REST))) rc = 1;
                 if (!rc && chain_busy()) rc = 2;
                 if (!rc) {

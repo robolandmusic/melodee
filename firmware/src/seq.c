@@ -446,7 +446,7 @@ static void cap_off(const track_t *t, uint32_t note)
 }
 
 /* Jam -> song: while the transport runs (no song), each time track 1 starts its loop the four tracks' patterns are
- * a row: the same as the last row: its repeats + 1 (up to 16), else a new row (up to CHAIN_ROWS). From PLAY on;
+ * a row: the same as the last row: its repeats + 1 (up to CHAIN_REPEAT_MAX), else a new row (up to CHAIN_ROWS). From PLAY on;
  * SEQ > SONG TAKE JAM makes them the song (ui_input.c jam_take) */
 static struct { uint8_t n, pat[CHAIN_ROWS][NTRK], rep[CHAIN_ROWS]; } jam;
 static void jam_loop(void)
@@ -454,7 +454,7 @@ static void jam_loop(void)
     uint32_t r = jam.n, k, same = r != 0u;
     for (k = 0; same && k < NTRK; k++)
         same = jam.pat[r - 1u][k] == trk[k].pattern;
-    if (same && jam.rep[r - 1u] < 16u) {
+    if (same && jam.rep[r - 1u] < CHAIN_REPEAT_MAX) {
         jam.rep[r - 1u]++;
         return;
     }

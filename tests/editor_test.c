@@ -283,6 +283,12 @@ static int song_protocol(void)
     before = chain_config; a[3] = 0;
     bad += check("SONG invalid repeats leave the chain unchanged",
                  request(ED_SONG, a, sizeof a) == 14u && host_wire[6] == 1 && !memcmp(&before, &chain_config, sizeof before));
+    a[3] = CHAIN_REPEAT_MAX;                          /* (fork: 99 repeats a section, stock 16) */
+    bad += check("SONG accepts the cap of 99 repeats",
+                 request(ED_SONG, a, sizeof a) == 14u && !host_wire[6] && chain_config.row[0].repeat == CHAIN_REPEAT_MAX);
+    before = chain_config; a[3] = CHAIN_REPEAT_MAX + 1u;
+    bad += check("SONG rejects repeats above the cap",
+                 request(ED_SONG, a, sizeof a) == 14u && host_wire[6] == 1 && !memcmp(&before, &chain_config, sizeof before));
     a[3] = 2; chain.armed = 1;
     bad += check("SONG cannot replace a chain while its start is pending",
                  request(ED_SONG, a, sizeof a) == 14u && host_wire[6] == 2 && !memcmp(&before, &chain_config, sizeof before));

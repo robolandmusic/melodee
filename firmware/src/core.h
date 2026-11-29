@@ -449,6 +449,10 @@ _Static_assert(sizeof(motion_store_t) == 260u, "motion disk layout");
 #define CHAIN_LOOP 0u /* chain_config_t.rsv index; persisted by FBKM */
 #define CHAIN_FX_EVENTS 4u
 #define CHAIN_SOUNDS 64u
+/* Fork: a section repeats 1..99 times (stock Melodee: 1..16). The count stays one byte in every store and one
+ * seven-bit byte on the editor wire, so no layout changes; a song using more than 16 does not load on stock. */
+#define CHAIN_REPEAT_MAX 99u
+_Static_assert(CHAIN_REPEAT_MAX <= 127u, "a repeat count is one seven-bit byte on the editor wire");
 /* fx: zero is dry; 1..27 are the stable SLOOP key-effect IDs plus one.
  * Timing is in conductor steps, repeated with each section repeat. */
 typedef struct { uint8_t fx, start, length; } chain_fx_t;

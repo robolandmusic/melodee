@@ -170,18 +170,93 @@ static int block_spans(void)
     bad += check("long-song sample arithmetic retains its full timeline precision", quotient==long_time/50321u && remainder==long_time%50321u);
     return bad;
 }
+/* a 4-bar track 1 grown over two sections plays 8 bars: a continued conductor lasts one loop of its pattern
+ * (backport of upstream a75f0b24) */
+static void steps_block(uint32_t steps, uint32_t period) { while (steps--) units_block(period); }
 static int conductor_resize(void)
 {
     int bad=0;ui_power_on();trk[0].p[P_SLEN]=64;trk[0].p[P_SDIV]=2;pattern_commit(&trk[0]);
     arrangement(3);memset(chain_patterns,CHAIN_REST,sizeof chain_patterns);
     for(uint32_t r=0;r<3;r++)chain_config.row[r].slot=CHAIN_REST;
     chain_patterns[0][0]=0;chain_config.row[0].slot=0;chain_patterns[1][1]=0;
-    uint64_t before=chain_row_samples(1);song_page();ui.song_row=0;turn(EN_K4,1);
-    bad+=check("resizing track one preserves the timing and contents of following sections",chain_patterns[1][0]==CHAIN_HOLD&&chain_patterns[1][1]==0&&chain_row_samples(1)==before);
-    chain_prepare_from(1);events_block(1);
-    chain.rest_pos=(uint32_t)before-1u;trk[0].seq_idx=0;trk[0].seq_pos=0;events_block(1);
-    bad+=check("a continued conductor advances sections independently of its pattern loop",chain.row==2&&chain.running);
+    uint64_t loop=chain_row_samples(0);song_page();ui.song_row=0;turn(EN_K4,1);
+    bad+=check("growing track one over a section adds one loop of its pattern (4 + 4 bars)",chain_patterns[1][0]==CHAIN_HOLD&&
+               chain_patterns[1][1]==0&&chain_row_samples(1)==loop&&sg_row_bars(0)==4&&sg_row_bars(1)==4&&song_punch_steps_at(1)==64);
+    chain_prepare();events_block(1);uint32_t period=seq_div_samples(trk[0].p[P_SDIV]);
+    steps_block(64,period);
+    bad+=check("the continued section starts the pattern's second loop at step zero",chain.running&&chain.row==1&&trk[0].seq_idx==0);
+    steps_block(63,period);
+    bad+=check("the continued section lasts the whole loop, not one bar",chain.running&&chain.row==1&&trk[0].seq_idx==63);
+    steps_block(1,period);
+    bad+=check("the section after the block starts when the second loop ends",chain.running&&chain.row==2);
+    seq_stop();chain_prepare_from(1);events_block(1);
+    bad+=check("PLAY on the continued section starts its loop at step zero",chain.running&&chain.row==1&&trk[0].seq_idx==0);
     seq_stop();return bad;
+}
+/* Fork: Repeats on the SONG sheets: 1..CHAIN_REPEAT_MAX a section, undone a turn at a time, played, saved, refused
+ * beyond the cap */
+static void sheet_row_pick(const char *label)
+{
+    uint32_t i, n;
+    if (pop.on != POP_SHEET) press(B_OCTUP);
+    if (pop.on != POP_SHEET) return;
+    for (i = 0; i < pop.n && !str_eq(pop.rows[i].label, label); i++) ;
+    for (n = 0; n < 16u && pop.sel < i && pop.sel + 1u < pop.n; n++) turn(EN_K2, 1);
+    for (n = 0; n < 16u && pop.sel > i; n++) turn(EN_K2, -1);
+}
+static int section_repeats(void)
+{
+    int bad = 0; ui_power_on();
+    for (uint32_t k = 0; k < NPART; k++) {
+        trk[k].p[P_SLEN] = 1;
+        trk[k].step[0] = (step_t){{60}, 1, ST_NOTE, 0, 96};
+        pattern_commit(&trk[k]);
+    }
+    arrangement(3); memset(chain_patterns, 0, sizeof chain_patterns);
+    for (uint32_t r = 0; r < 3; r++) chain_config.row[r].slot = 0;
+    song_page(); song_edit_sync(); ui.song_row = 1;
+    uint64_t once = chain_row_samples(1);
+    sheet_row_pick("Repeats");
+    bad += check("the song cell sheet offers Repeats", pop.on == POP_SHEET && str_eq(pop.rows[pop.sel].label, "Repeats"));
+    turn(EN_K1, 1); turn(EN_K1, 1); turn(EN_K1, 1);
+    bad += check("KNOB 1 on Repeats turns the picked section's count alone", pop.on == POP_SHEET && chain_config.row[1].repeat == 4 &&
+                 chain_config.row[0].repeat == 1 && chain_config.row[2].repeat == 1);
+    bad += check("a section's length follows its repeats", chain_row_samples(1) == 4u * once);
+    turn(EN_K1, -1); turn(EN_K1, -1); turn(EN_K1, -1); turn(EN_K1, -1);
+    bad += check("Repeats stops at one", chain_config.row[1].repeat == 1);
+    chain_config.row[1].repeat = (uint8_t)(CHAIN_REPEAT_MAX - 1u); song_edit_sync();
+    turn(EN_K1, 1); turn(EN_K1, 1);
+    bad += check("Repeats stops at the cap of 99", CHAIN_REPEAT_MAX == 99u && chain_config.row[1].repeat == CHAIN_REPEAT_MAX);
+    press(B_OCTUP);
+    bad += check("OCT+ on Repeats closes the sheet without passing the cap", pop.on != POP_SHEET && chain_config.row[1].repeat == CHAIN_REPEAT_MAX);
+    hold(B_EDIT);
+    bad += check("EDIT undoes one Repeats turn", chain_config.row[1].repeat == CHAIN_REPEAT_MAX - 1u);
+    edit_redo();
+    bad += check("EDIT plus OCT+ redoes it", chain_config.row[1].repeat == CHAIN_REPEAT_MAX);
+    hold(B_OCTUP); sheet_row_pick("Repeats");
+    bad += check("the song's own sheet (OCT+ held) offers Repeats too", pop.on == POP_SHEET && str_eq(pop.rows[pop.sel].label, "Repeats"));
+    press(B_OCTDN);
+    ui.song_row = 1; chain_prepare_from(1); events_block(1);
+    uint32_t period = seq_div_samples(trk[0].p[P_SDIV]);
+    bad += check("a 99-repeat section starts with its whole count", chain.running && chain.row == 1 && chain.remaining == CHAIN_REPEAT_MAX);
+    steps_block(CHAIN_REPEAT_MAX - 1u, period);
+    bad += check("it is still playing on its last repeat", chain.running && chain.row == 1 && chain.remaining == 1);
+    steps_block(1, period);
+    bad += check("the next section follows the 99th repeat", chain.running && chain.row == 2);
+    seq_stop();
+    chain_config_t expected = chain_config;
+    bad += check("a song with 99 repeats saves", !project_save(0));
+    pattern_init(); chain_defaults(&chain_config); project_load(0);
+    bad += check("99 repeats survive a reload", chain_config.row[1].repeat == CHAIN_REPEAT_MAX && !memcmp(&expected, &chain_config, sizeof expected));
+    uint8_t *raw = proj_bank_slot[0];
+    raw[BANKP_STEPS_OFF + 4u + 1u * (NTRK + 1u)] = (uint8_t)(CHAIN_REPEAT_MAX + 1u); bank_checksum(raw);
+    bad += check("a saved count above the cap is rejected before restoration", !bank_valid(raw, BANK_STORE_SIZE));
+    raw[BANKP_STEPS_OFF + 4u + 1u * (NTRK + 1u)] = (uint8_t)CHAIN_REPEAT_MAX; bank_checksum(raw);
+    bad += check("the same record with the cap itself is valid", bank_valid(raw, BANK_STORE_SIZE));
+    chain_config.row[1].repeat = (uint8_t)(CHAIN_REPEAT_MAX + 1u);
+    bad += check("a song above the cap never starts", chain_prepare_from(0) == 1u && !chain.armed);
+    chain_config.row[1].repeat = 1;
+    return bad;
 }
 static int recorded_block(void)
 {
@@ -264,6 +339,6 @@ static int persistence(void)
 }
 int main(void)
 {
-    int bad = cursor_playback() + rests() + edits() + block_spans() + conductor_resize() + recorded_block() + song_looping() + persistence();
+    int bad = cursor_playback() + rests() + edits() + block_spans() + conductor_resize() + section_repeats() + recorded_block() + song_looping() + persistence();
     printf("Song mode: %s\n", bad ? "FAILED" : "passed"); return !!bad;
 }

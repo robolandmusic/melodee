@@ -418,7 +418,7 @@ project-based SONG behavior; its historical format is documented below.
 | cmd | Request | Reply |
 | --- | --- | --- |
 | 73 PATTERN | track 0..3, op 0 query; op 1 select, bank 0..7; op 2 copy, source 0..7, destination 0..7 | track, op, rc, active bank, queued bank (127 none), bank count 8 |
-| 74 BANK_SONG | op 0 query; op 1 set, count 0..16, count × (T1 bank, T2 bank, T3 bank, T4 bank, repeat 1..16); op 2 start; op 3 stop | op, rc, count, running, row, remaining, count × (four banks, repeat) |
+| 74 BANK_SONG | op 0 query; op 1 set, count 0..16, count × (T1 bank, T2 bank, T3 bank, T4 bank, repeat 1..99; stock Melodee 1..16); op 2 start; op 3 stop | op, rc, count, running, row, remaining, count × (four banks, repeat) |
 
 rc 0 succeeds, 1 rejects invalid values or a blocked action, 2 means busy or motion capacity exceeded.
 Bank-song rows validate completely before replacing the arrangement. Pattern selection queues at that
@@ -432,7 +432,8 @@ Bank capability tag `50 02 08 40` advertises 64 sections and REST bank id 8. Ver
 bank ids 0..7. BANK_SONG op 1 accepts up to 64 rows on version 2; its reply has the same five bytes per row.
 Op 2 optionally accepts a zero-based start row (`02 row`); omitted means row 0. Invalid start rows are rejected.
 Playback starts at step zero with that section's complete repeat count and continues to the final section.
-A resting track suppresses grid notes, recorded notes and motion; track 1 rests and continuations use a four-beat bar per repeat.
+A resting track suppresses grid notes, recorded notes and motion; track 1 rests use a four-beat bar per repeat, track 1 continuations one loop of the held pattern.
+This fork allows 1..99 repeats a section (stock Melodee: 1..16) in the same one-byte fields; a song using more than 16 is refused by stock firmware and by the stock editor's reply parser.
 Existing FUN and FBKK/FBKL codecs retain their fixed 16-row layout. Songs requiring longer arrangements or rests
 use FBKM, a new sparse bank container of the same extent: FBKL fixed fields, then count + three zero bytes,
 64 × (repeat, eight bank ids), then sparse patterns. Active FUN metadata retains the first 16 sections, with rests
@@ -487,7 +488,7 @@ stay where they were. No trailing byte means no SONG command: hide its controls.
 
 | cmd | Request args | Reply args |
 | --- | --- | --- |
-| 33 SONG | op 0 query; op 1 set, count 0..16, count × (slot 0..3, repeat 1..16); op 2 start; op 3 stop | op, rc, count, running 0/1, row 0..15, remaining repeats, count × (slot, repeat) |
+| 33 SONG | op 0 query; op 1 set, count 0..16, count × (slot 0..3, repeat 1..99; stock Melodee 1..16); op 2 start; op 3 stop | op, rc, count, running 0/1, row 0..15, remaining repeats, count × (slot, repeat) |
 
 A set must have exactly `2 + count × 2` argument bytes. rc 0 = accepted,
 1 = invalid rows (or an empty chain on start), 2 = busy, 3..6 = source slot 0..3

@@ -688,7 +688,7 @@ const parse = {
     const r = new Reader(a), o = { op: r.b(), rc: r.b(), count: r.b(), playing: r.b(), row: r.b(), remaining: r.b(), rows: [] };
     if (o.count > 64 || ![6 + 5 * o.count, 7 + 5 * o.count].includes(a.length)) throw new Error("Invalid bank song reply");
     for (let i = 0; i < o.count; i++) o.rows.push({ banks: [r.b(), r.b(), r.b(), r.b()], repeat: r.b() });
-    if (o.rows.some((x,i) => x.banks.some((b,k) => b > 9 || (b === 9 && (!i || o.rows[i-1].banks[k] === 8))) || x.repeat < 1 || x.repeat > 16)) throw new Error("Invalid bank song row");
+    if (o.rows.some((x,i) => x.banks.some((b,k) => b > 9 || (b === 9 && (!i || o.rows[i-1].banks[k] === 8))) || x.repeat < 1 || x.repeat > 99)) throw new Error("Invalid bank song row");
     o.loop = r.i < a.length ? !!r.b() : false;
     return o;
   },
@@ -830,11 +830,11 @@ const req = {
   },
   bankSong: (op = 0, rows = [], start = 0) => {
     if (![0, 1, 2, 3, 4].includes(op) || rows.length > 64 || !Number.isInteger(start) || start < 0 || start > 63 || (op === 4 && start > 1) || rows.some(r => !Array.isArray(r.banks) || r.banks.length !== 4 ||
-        r.banks.some(b => !Number.isInteger(b) || b < 0 || b > 9) || !Number.isInteger(r.repeat) || r.repeat < 1 || r.repeat > 16) || rows.some((r,i) => r.banks.some((b,k) => b === 9 && (!i || rows[i-1].banks[k] === 8)))) throw new Error("Invalid bank song request");
+        r.banks.some(b => !Number.isInteger(b) || b < 0 || b > 9) || !Number.isInteger(r.repeat) || r.repeat < 1 || r.repeat > 99) || rows.some((r,i) => r.banks.some((b,k) => b === 9 && (!i || rows[i-1].banks[k] === 8)))) throw new Error("Invalid bank song request");
     return [CMD.BANK_SONG, op === 1 ? [op, rows.length, ...rows.flatMap(r => [...r.banks, r.repeat])] : op === 4 || (op === 2 && start) ? [op, start] : [op]];
   },
   song: (op = 0, rows = []) => {
-    if (![0, 1, 2, 3].includes(op) || rows.length > 16 || rows.some((r) => !Number.isInteger(r.slot) || r.slot < 0 || r.slot > 3 || !Number.isInteger(r.repeat) || r.repeat < 1 || r.repeat > 16)) throw new Error("bad SONG rows");
+    if (![0, 1, 2, 3].includes(op) || rows.length > 16 || rows.some((r) => !Number.isInteger(r.slot) || r.slot < 0 || r.slot > 3 || !Number.isInteger(r.repeat) || r.repeat < 1 || r.repeat > 99)) throw new Error("bad SONG rows");
     return [CMD.SONG, op === 1 ? [op, rows.length, ...rows.flatMap((r) => [r.slot, r.repeat])] : [op]];
   },
   motion: (track, op = 0, arg = {}) => {
@@ -2629,7 +2629,7 @@ function makeMockDevice(opt = {}) {
       case CMD.BANK_SONG: {
         if(!a.length||a[0]>4)return null;let rc=0;st.bankSongRows??=[];
         if(a[0]===1){const rows=Array.from({length:a[1]||0},(_,i)=>({banks:a.slice(2+5*i,6+5*i),repeat:a[6+5*i]}));
-          if(a.length!==2+5*a[1]||a[1]>(opt.advancedSong?64:16)||rows.some(r=>r.banks.some(k=>k>(opt.advancedSong?9:7))||r.repeat<1||r.repeat>16))rc=1;else if(st.chainPlaying)rc=2;else st.bankSongRows=rows;
+          if(a.length!==2+5*a[1]||a[1]>(opt.advancedSong?64:16)||rows.some(r=>r.banks.some(k=>k>(opt.advancedSong?9:7))||r.repeat<1||r.repeat>99))rc=1;else if(st.chainPlaying)rc=2;else st.bankSongRows=rows;
         }else if(a[0]===2){if(st.chainPlaying)rc=2;else if(!st.bankSongRows.length||(a[1]||0)>=st.bankSongRows.length)rc=1;else {st.chainPlaying=true;st.chainRow=a[1]||0;st.chainRemaining=st.bankSongRows[st.chainRow].repeat;}}
         else if(a[0]===3)st.chainPlaying=false;
         else if(a[0]===4){if(!opt.songLoop||a.length!==2||a[1]>1)rc=1;else if(st.chainPlaying)rc=2;else st.songLoop=!!a[1];}
@@ -2640,7 +2640,7 @@ function makeMockDevice(opt = {}) {
         let rc = 0;
         if (a[0] === 1) {
           const rows = Array.from({ length: a[1] || 0 }, (_, i) => ({ slot: a[2 + 2 * i], repeat: a[3 + 2 * i] }));
-          if (a.length < 2 || a[1] > 16 || a.length !== 2 + 2 * a[1] || rows.some((r) => r.slot > 3 || r.repeat < 1 || r.repeat > 16)) rc = 1;
+          if (a.length < 2 || a[1] > 16 || a.length !== 2 + 2 * a[1] || rows.some((r) => r.slot > 3 || r.repeat < 1 || r.repeat > 99)) rc = 1;
           else if (st.chainPlaying) rc = 2;
           else st.songRows = rows;
         } else if (a[0] === 2) {
@@ -3883,8 +3883,8 @@ function renderSong() {
       sel.addEventListener("change", () => { const next = s.rows.map(x => ({ ...x })); next[i].slot = +sel.value; op(() => changeSong(1, next)); });
       picks.push(sel);
     }
-    const reps = el("input", { type: "number", min: 1, max: 16, value: r.repeat, disabled: !!s.playing, style: "width:64px", "aria-label": `${t("songReps")} ${i + 1}` });
-    reps.addEventListener("change", () => { const v = +reps.value; if (!Number.isInteger(v) || v < 1 || v > 16) { reps.value = r.repeat; return; } const next = s.rows.map((x) => ({ ...x })); next[i].repeat = v; op(() => changeSong(1, next)); });
+    const reps = el("input", { type: "number", min: 1, max: 99, value: r.repeat, disabled: !!s.playing, style: "width:64px", "aria-label": `${t("songReps")} ${i + 1}` });
+    reps.addEventListener("change", () => { const v = +reps.value; if (!Number.isInteger(v) || v < 1 || v > 99) { reps.value = r.repeat; return; } const next = s.rows.map((x) => ({ ...x })); next[i].repeat = v; op(() => changeSong(1, next)); });
     line.append(...picks, reps, el("span", { text: t("songReps") }));
     rows.append(line);
   });

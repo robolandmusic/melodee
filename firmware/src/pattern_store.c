@@ -411,7 +411,7 @@ static int bankl_tail_valid(const uint8_t *raw)
             proj_scratch.chain.count != (song[0] < CHAIN_LEGACY_ROWS ? song[0] : CHAIN_LEGACY_ROWS)) return 0;
         for (uint32_t r = 0; r < CHAIN_ROWS; r++) {
             uint32_t rep = song[4u + r * (NTRK + 1u)];
-            if (!rep || rep > 16u) return 0;
+            if (!rep || rep > CHAIN_REPEAT_MAX) return 0;
             for (uint32_t k = 0; k < NTRK; k++) {
                 uint32_t p = song[5u + r * (NTRK + 1u) + k], v = bank_song_value(p);
                 if (v != CHAIN_REST && v != CHAIN_HOLD && v >= (bank_p16 ? trk_npat(k) : NPAT_V1)) return 0;

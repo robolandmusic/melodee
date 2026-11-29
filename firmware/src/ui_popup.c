@@ -149,6 +149,15 @@ static void ps_dup(void) { ps_row_insert(1); }
 static void ps_song_loop_v(char *b) { str_cpy(b, chain_config.rsv[CHAIN_LOOP] ? "On" : "Off", 4); }
 static void ps_song_loop_turn(int32_t s) { song_loop_set(s > 0); }
 static void ps_song_loop(void) { song_loop_set(!chain_config.rsv[CHAIN_LOOP]); }
+/* Fork: the section picked, its repeats (KNOB 1 turns them, a fast turn in threes; OCT+ adds one) */
+static int32_t accel(uint32_t role, int32_t s, int32_t range);   /* ui_input.c */
+static void ps_song_rep_v(char *b)
+{
+    if (ui.song_row >= chain_config.count) { str_cpy(b, "-", 4); return; }
+    b[0] = 'x';
+    fmt_int(b + 1, (int32_t)chain_config.row[ui.song_row].repeat);
+}
+static void ps_song_rep_turn(int32_t s) { song_repeat_step(accel(EN_K1, s, (int32_t)CHAIN_REPEAT_MAX - 1)); }
 static void song_punch_open(void)
 {
     if (ui.song_row >= chain_config.count) { ui_message("ADD A SONG ROW"); return; }
@@ -176,13 +185,16 @@ static void ps_jam(void)
         jam_take();
 }
 static const sheet_row_t SHEET_SONG[] = {
-    {"Insert empty section", 0, 0, ps_insert, 0}, {"Duplicate section", 0, 0, ps_dup, 0}, {"Move section", 0, 0, song_sections_move, 0}, {"Copy sections", 0, 0, song_sections_copy, 0}, {"Delete section", 0, 0, 0, CF_DEL_ROW},
+    {"Insert empty section", 0, 0, ps_insert, 0}, {"Duplicate section", 0, 0, ps_dup, 0},
+    {"Repeats", ps_song_rep_v, ps_song_rep_turn, 0, 0},
+    {"Move section", 0, 0, song_sections_move, 0}, {"Copy sections", 0, 0, song_sections_copy, 0}, {"Delete section", 0, 0, 0, CF_DEL_ROW},
     {"Loop song", ps_song_loop_v, ps_song_loop_turn, ps_song_loop, 0},
     {"Punch FX", 0, 0, song_punch_open, 0},
     {"Take jam", ps_jam_v, 0, ps_jam, 0}, {"Clear song", 0, 0, 0, CF_CLEAR_SONG}};
 
 static const sheet_row_t SHEET_SONG_CELL[] = {
     {"Set preset", 0, 0, song_preset_open, 0}, {"Remove preset", 0, 0, song_preset_remove, 0},
+    {"Repeats", ps_song_rep_v, ps_song_rep_turn, 0, 0},
     {"Set rest", 0, 0, song_cell_rest, 0}, {"Copy to\x85", 0, 0, song_cell_copy, 0},
     {"Move to\x85", 0, 0, song_cell_move, 0}, {"Add empty section", 0, 0, ps_insert, 0},
     {"Loop song", ps_song_loop_v, ps_song_loop_turn, ps_song_loop, 0},

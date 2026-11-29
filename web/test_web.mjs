@@ -1623,6 +1623,10 @@ async function patternProtocol() {
   const longReply = E.parse[E.CMD.BANK_SONG]([1,0,64,0,0,0,...longRequest[1].slice(2)]);
   ok(JSON.stringify(longReply.rows) === JSON.stringify(longRows), "SONG v2 round-trips all 64 sections and resting cells");
   ok(eq(E.req.bankSong(2,[],63)[1],[2,63]), "SONG v2 start carries the selected section");
+  const maxRows = [{banks:[0,8,8,8],repeat:99}];   // fork: 99 repeats a section (stock: 16)
+  ok(JSON.stringify(E.parse[E.CMD.BANK_SONG]([1,0,1,0,0,0,...E.req.bankSong(1,maxRows)[1].slice(2)]).rows) === JSON.stringify(maxRows), "fork: SONG carries 99 repeats a section");
+  let overRepeats=false; try { E.req.bankSong(1,[{banks:[0,8,8,8],repeat:100}]); } catch { overRepeats=true; }
+  ok(overRepeats, "fork: SONG rejects 100 repeats before transport");
   const blocks = E.parse[E.CMD.INFO]([...base,0,0x55,1,9,0x4d,2,64,1,0x42,1,3,0x50,3,8,64]);
   ok(blocks.songBlocks && blocks.songRests, "SONG v3 advertises block continuations");
   const blockRows = [{banks:[0,1,8,8],repeat:1},{banks:[0,9,8,8],repeat:1}];

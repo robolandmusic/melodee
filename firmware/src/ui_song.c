@@ -81,8 +81,18 @@ static int song_punch_on(void);                       /* ui_popup.c: the visual 
 static uint16_t punch_color(uint32_t fx);             /* ui_layer.c: same family colours as live FX */
 static uint32_t song_punch_steps_at(uint32_t row)
 {
-    uint32_t bank = chain_patterns[row][0];
+    uint32_t bank = chain_conductor(row);
     return bank < NPAT ? (uint32_t)pattern_timing(0, bank, 0) : 16u;
+}
+/* Fork: the section picked repeats 1..CHAIN_REPEAT_MAX times (the SONG sheets' Repeats row; one undo level a turn) */
+static void song_repeat_step(int32_t steps)
+{
+    uint32_t row = ui.song_row;
+    if (row >= chain_config.count) { ui_message("ADD A SONG ROW"); return; }
+    int32_t value = clamp((int32_t)chain_config.row[row].repeat + steps, 1, (int32_t)CHAIN_REPEAT_MAX);
+    if (value == (int32_t)chain_config.row[row].repeat || !song_edit_begin()) return;
+    chain_config.row[row].repeat = (uint8_t)value;
+    song_edit_end();
 }
 static void song_punch_edit(uint32_t field, int32_t delta)
 {
