@@ -12,8 +12,9 @@
  * OBJECTS: "MBK1", the number of objects, then for each its id, size, CRC-32 (u32, little endian) and bytes: the
  * backup's JSON without its base64. OUT: a folder for each state's image (its full project record), to look into a
  * difference. In the report, lines with "=" must be the same in both builds; lines with "-" are for information.
- * Before an image, every DRUM track gets the values the fork gives a retired kit (eng_drum.c drum_to_sid) and
- * preset 0, so that the images differ only where something else does. */
+ * Before an image, a DRUM track of a retired kit gets the values the fork gives it (eng_drum.c drum_to_sid), and every
+ * DRUM track preset 0 (the fork has two presets, not six), so that the images differ only where something else does.
+ * A DRUM track on the SID kit already keeps its own values: those must be the same. */
 #define BACKUP_TEST_NO_MAIN
 #include "backup_test.c"
 
@@ -93,7 +94,9 @@ static void drums_to_sid(void)
     for (uint32_t k = 0; k < NTRK; k++)
         if (trk[k].eng_req == ENGI_DRUM) {
             trk[k].preset = 0;
-            trk[k].p[P_E0] = 6; trk[k].p[P_E2] = 80; trk[k].p[P_E6] = 0; trk[k].p[P_E7] = 0;
+            if (trk[k].p[P_E0] != 6) {
+                trk[k].p[P_E0] = 6; trk[k].p[P_E2] = 80; trk[k].p[P_E6] = 0; trk[k].p[P_E7] = 0;
+            }
         }
 }
 
@@ -198,7 +201,8 @@ static int play(uint32_t n)
     return 0;
 }
 
-/* a made-up backup of this build: a project in slot 1 with a drum pattern on the 808, its DRUM sound as user preset 1 */
+/* a made-up backup of stock: project 1 with a drum pattern on the 808 and its DRUM sound as user preset 1, project 2 on
+ * the SID kit (stock's preset 2) with a TONE of its own */
 static int demo(const char *path)
 {
     static uint8_t listed[RC_MAX * 11u], live[ED_BK_MAX];
@@ -209,14 +213,16 @@ static int demo(const char *path)
     host_preset(&trk[0], ENGI_PROPHET, 3);
     host_preset(&trk[1], ENGI_FM6, 4);
     host_preset(&trk[2], ENGI_CZ, 5);
-    host_preset(&trk[3], ENGI_DRUM, 0);
-    trk[3].p[P_E0] = 4;                               /* the 808, as Melodee saves it */
-    trk[3].p[P_E2] = 64;
     for (uint32_t i = 0; i < 16u; i += 4u) {
         for (uint32_t k = 0; k < 3u; k++)
             trk[k].step[i + k] = (step_t){{(uint8_t)(48u + 7u * k + i)}, 1, ST_NOTE, 0, 100, 0, 0};
         trk[3].step[i].hit = 1;
     }
+    host_preset(&trk[3], ENGI_DRUM, 2);
+    trk[3].p[P_E2] = 33;
+    if (trk[3].p[P_E0] != 6 || project_save_as(1, "DEMO SID")) return 1;
+    host_preset(&trk[3], ENGI_DRUM, 0);
+    if (trk[3].p[P_E0] != 4) return 1;                /* (stock alone: its preset 0 is the 808) */
     song.sel = 3;
     if (up_store(0, "DEMO DRUM") || project_save_as(0, "DEMO")) return 1;
     call(ED_BACKUP_LIST, 0, 0);

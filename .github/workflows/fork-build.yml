@@ -152,15 +152,21 @@ jobs:
           checker/stock --demo checker/demo.bin
           for b in stock fork; do
             checker/$b checker/demo.bin checker/out-$b | tee checker/$b.txt
-            for n in 0 1; do checker/$b checker/demo.bin checker/out-$b audio $n | tee -a checker/$b.txt; done
+            for n in 0 1 2; do checker/$b checker/demo.bin checker/out-$b audio $n | tee -a checker/$b.txt; done
           done
           echo "== lines that must be the same in both builds"
           diff <(grep '^=' checker/stock.txt) <(grep '^=' checker/fork.txt)
           grep -q '^= restore check: every object restored' checker/fork.txt
-          test "$(grep -c '^= audio .* playing)$' checker/fork.txt)" = 2
-          ! grep -E '^= audio .* (peak 0,|NOT )' checker/fork.txt
-          grep -q '^- project1 track 4: DRUM preset .* KIT 4$' checker/stock.txt
-          grep -q '^- project1 track 4: DRUM preset 0 KIT 6$' checker/fork.txt
+          test "$(grep -c '^= audio .*, playing)$' checker/fork.txt)" = 3
+          if grep -E '^= audio .*(\(peak 0,|NOT )|CHANGED|CANNOT' checker/fork.txt; then exit 1; fi
+          echo "== the drums: a retired kit becomes SID KIT, a SID kit stays as it is (its preset renumbered)"
+          grep '^- project1 track 4: DRUM preset 0 KIT 4$' checker/stock.txt
+          grep '^- project1 track 4: DRUM preset 0 KIT 6$' checker/fork.txt
+          grep '^- project2 track 4: DRUM preset 2 KIT 6$' checker/stock.txt
+          grep '^- project2 track 4: DRUM preset 0 KIT 6$' checker/fork.txt
+          echo "== a damaged backup is refused"
+          python -c "d = bytearray(open('checker/demo.bin', 'rb').read()); d[120] ^= 1; open('checker/bad.bin', 'wb').write(d)"
+          if checker/fork checker/bad.bin checker/out-fork; then exit 1; fi
           (cd checker/win && sha256sum fork.exe stock.exe | tee SHA256SUMS)
       - name: Keep the restore checker (Windows)
         if: ${{ !cancelled() && steps.checker.outcome == 'success' }}
