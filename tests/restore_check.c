@@ -52,10 +52,24 @@ static int read_objects(const char *path)
     return obj_in[0].id != 0u || obj_in[1].id != 1u;   /* (the editor's order: the current state, the settings, ..) */
 }
 
+/* object id as GET sends it (a saved project's flash sectors are not next to each other): its length, or -1 */
+static int object_bytes(uint32_t id, uint8_t *out)
+{
+    uint32_t len;
+    const uint8_t *p = ed_bk_object(id, &len);
+    if (!p || len > ED_BK_MAX)
+        return -1;
+    if (st_obj_ok(ed_bk_source_obj))
+        return st_read_range(ed_bk_source_obj, ed_bk_source_copy, 0, out, len) ? -1 : (int)len;
+    memcpy(out, p, len);
+    return (int)len;
+}
+
 /* every object as the editor puts it: each one's size first, then the objects, the settings and the current state last.
  * say: report each */
 static int restore(int say)
 {
+    static uint8_t now[ED_BK_MAX];
     int bad = 0;
     reset();
     up_boot();
@@ -69,12 +83,12 @@ static int restore(int say)
             }
         }
     for (uint32_t k = 0; k < obj_n; k++) {
-        uint32_t i = k + 2u < obj_n ? k + 2u : k + 2u == obj_n ? 1u : 0u, len = 0, rc;
+        uint32_t i = k + 2u < obj_n ? k + 2u : k + 2u == obj_n ? 1u : 0u, rc;
         const char *back = "-";
         rc = put_all(obj_in[i].id, obj_in[i].data, obj_in[i].size, obj_in[i].crc);
         if (obj_in[i].id > 1u) {                      /* what is stored now, as a new backup would have it */
-            const uint8_t *p = ed_bk_object(obj_in[i].id, &len);
-            back = len == obj_in[i].size && !memcmp(p, obj_in[i].data, len) ? "unchanged" : "CHANGED";
+            int len = object_bytes(obj_in[i].id, now);
+            back = len == (int)obj_in[i].size && !memcmp(now, obj_in[i].data, (uint32_t)len) ? "unchanged" : "CHANGED";
         }
         if (say && (obj_in[i].size || rc))
             printf("= object %u, %u bytes: rc %u, stored %s\n", obj_in[i].id, obj_in[i].size, rc, back);
@@ -203,11 +217,16 @@ static int play(uint32_t n)
 
 /* a made-up backup of stock: project 1 with a drum pattern on the 808 and its DRUM sound as user preset 1, project 2 on
  * the SID kit (stock's preset 2) with a TONE of its own */
+static int demo_failed(const char *what, uint32_t id)
+{
+    printf("demo: %s (%u)\n", what, id);
+    return 1;
+}
 static int demo(const char *path)
 {
-    static uint8_t listed[RC_MAX * 11u], live[ED_BK_MAX];
+    static uint8_t listed[RC_MAX * 11u], now[ED_BK_MAX];
     FILE *f = fopen(path, "wb");
-    if (!f) return 1;
+    if (!f) return demo_failed("cannot write the file", 0);
     reset();
     up_boot();
     host_preset(&trk[0], ENGI_PROPHET, 3);
@@ -220,26 +239,28 @@ static int demo(const char *path)
     }
     host_preset(&trk[3], ENGI_DRUM, 2);
     trk[3].p[P_E2] = 33;
-    if (trk[3].p[P_E0] != 6 || project_save_as(1, "DEMO SID")) return 1;
+    if (trk[3].p[P_E0] != 6) return demo_failed("preset 2 is not on the SID kit", (uint32_t)trk[3].p[P_E0]);
+    if (project_save_as(1, "DEMO SID")) return demo_failed("project 2 is not saved", 0);
     host_preset(&trk[3], ENGI_DRUM, 0);
-    if (trk[3].p[P_E0] != 4) return 1;                /* (stock alone: its preset 0 is the 808) */
+    if (trk[3].p[P_E0] != 4)                          /* (stock alone: its preset 0 is the 808) */
+        return demo_failed("preset 0 is not on the 808: not stock", (uint32_t)trk[3].p[P_E0]);
     song.sel = 3;
-    if (up_store(0, "DEMO DRUM") || project_save_as(0, "DEMO")) return 1;
+    if (up_store(0, "DEMO DRUM")) return demo_failed("the user preset is not saved", 0);
+    if (project_save_as(0, "DEMO")) return demo_failed("project 1 is not saved", 0);
     call(ED_BACKUP_LIST, 0, 0);
-    if (rep[1] || rep[2] != ED_BK_N) return 1;
+    if (rep[1] || rep[2] != ED_BK_N) return demo_failed("LIST failed", rep[1]);
     memcpy(listed, rep + 3, ED_BK_N * 11u);
     wr32(f, RC_MAGIC);
     wr32(f, ED_BK_N);
     for (uint32_t i = 0; i < ED_BK_N; i++) {
-        const uint8_t *e = listed + i * 11u, *p;
-        uint32_t len = ed_bk_r32(e + 1), n = 0;
-        if (e[0]) p = ed_bk_object(e[0], &n);
-        else { n = runtime_bytes(live); p = live; }
-        if (n != len || (len && st_crc32(p, len) != ed_bk_r32(e + 6))) return 1;
+        const uint8_t *e = listed + i * 11u;
+        uint32_t len = ed_bk_r32(e + 1), crc = ed_bk_r32(e + 6);
+        if (object_bytes(e[0], now) != (int)len) return demo_failed("an object cannot be read", e[0]);
+        if (st_crc32(now, len) != crc) return demo_failed("an object's CRC is not its listed one", e[0]);
         wr32(f, e[0]);
         wr32(f, len);
-        wr32(f, len ? ed_bk_r32(e + 6) : st_crc32(p, 0));
-        fwrite(p, 1, len, f);
+        wr32(f, crc);
+        fwrite(now, 1, len, f);
     }
     return fclose(f) != 0;
 }
