@@ -99,6 +99,7 @@ jobs:
           path: |
             host-tests.log
             build/host/log
+            build/ui_new/report.txt
           if-no-files-found: ignore
       # Candidates only: what the golden sound hashes and cost budgets would be for this commit, written to copies.
       # A change of sound is intentional only when reviewed; the files in tests/ are never rewritten here.

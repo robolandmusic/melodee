@@ -2380,6 +2380,18 @@ int main(int argc, char **argv)
         fprintf(rep, "(self-test: %u findings above are expected)\n\n", nfind);
         nfind = 0;
     }
+    {   /* fork: JUNO's values as the knobs show them: the chorus modes keep their numerals */
+        static const char *const W[][2] = {{"OFF", "Off"}, {"I", "I"}, {"II", "II"}, {"I+II", "I+II"}, {"P+S", "P+S"},
+                                           {"BOOST", "Boost"}, {"GATE", "Gate"}};
+        for (s = 0; s < NELEM(W); s++) {
+            char lb[12], v[16], u[8];
+            pv_words("CHORUS", W[s][0], "", lb, v, u);
+            if (strcmp(v, W[s][1])) {
+                fprintf(rep, "WORDS '%s' is shown as '%s', not '%s'\n", W[s][0], v, W[s][1]);
+                nfind++;
+            }
+        }
+    }
     for (p = 0; p < UI_PAL_ENTRIES; p++)
         for (s = 0; s < S_COUNT; s++) {
             char name[64];

@@ -85,8 +85,10 @@ Modified 2026-11-30:
   here). It follows the track's level, pan, mute and sends; a track's USB stem has its mono sum. It uses a third
   stored value of the retired DIGITAL engine, so no layout changes. OFF changes no sample. About 1.2 KB of working
   memory a JUNO track; its CPU cost is **not measured**. Files: `firmware/src/juno_chorus.c` (new), `eng_juno.c`,
-  `juno_presets.h`, `core.h`, `params.c`, `engines.c`, `voice.c`, `mix.c`, `ui.c`, `tests/juno_test.c`,
-  `tests/engine_retirement_test.c`, `LICENSING.md`.
+  `juno_presets.h`, `core.h`, `params.c`, `engines.c`, `voice.c`, `mix.c`, `ui.c`, `ui_draw.c` (the knob shows
+  CHOR: CHORUS is too wide), `ui_menu.c` (II keeps its capitals, not "Ii"), `tests/juno_test.c`,
+  `tests/engine_retirement_test.c`, `tests/ui_render.c`, `LICENSING.md`. `tests/golden.txt`: the 38 presets with
+  chorus changed on purpose; every other render, the 32 presets without it included, is the same.
 - **JUNO engine switch**: while JUNO's notes fade out under a newly picked engine (2.9 ms), they now keep JUNO's
   RANGE and VCA instead of reading the new engine's values. The chorus fades with them (`eng_juno.c` `juno_latch`).
 

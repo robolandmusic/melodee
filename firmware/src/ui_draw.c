@@ -474,7 +474,7 @@ static const struct { const char *k, *s; } CELL_SHORT[] = {
     {"AT LFO", "ATLFO"}, {"AT FLT", "ATFLT"}, {"FILTER", "FILT"}, {"FINE B", "FINEB"}, {"GLMOD", "GLMD"},
     {"SECTION", "SECT"}, {"LENGTH", "LEN"}, {"REPEAT", "REP"}, {"JITTER", "JITT"}, {"VIBRATO", "VIB"},
     {"TEMPO", "BPM"}, {"SNAPPY", "SNAP"}, {"SEND 1", "FX 1"}, {"SEND 2", "FX 2"}, {"SEND 3", "FX 3"},
-    {"DIFFUSE", "DIFF"}};
+    {"DIFFUSE", "DIFF"}, {"CHORUS", "CHOR"}};           /* (CHORUS: fork, JUNO's) */
 static const char *cell_label(const char *label, int32_t room)
 {
     uint32_t i;
