@@ -112,6 +112,11 @@ def tc_all(*cmds):
         return list(ex.map(lambda c: tc(*c), cmds))
 
 
+def source_version():
+    """the version of a build without --release, as the firmware shows it (fork: read, not repeated here)"""
+    return re.search(r'^#define MELODEE_VERSION "([^"]+)"', (FW / "src/melodee.c").read_text(), re.M)[1]
+
+
 def generate():
     """generated headers (UI fonts, icons, keycaps, palettes, tables)"""
     GEN.mkdir(parents=True, exist_ok=True)
@@ -627,7 +632,7 @@ def main():
         cpu_flags["MELODEE_DUAL_CORE"] = 1
         cpu_flags["MELODEE_CORE1_FALLBACK"] = int(os.environ.get("MELODEE_CORE1_FALLBACK", "1"))
         a.cpu_manifest.write_text(json.dumps(dict(package=str((OUT / name).resolve()),
-            package_sha256=hashlib.sha256(pkg).hexdigest(), editor_identity=("MELODEE " + (VERSION or "v1.6.1"))[:24],
+            package_sha256=hashlib.sha256(pkg).hexdigest(), editor_identity=("MELODEE " + (VERSION or source_version()))[:24],
             source_revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=SRC, text=True).strip(),
             source_status=subprocess.check_output(["git", "status", "--short"], cwd=SRC, text=True).splitlines(),
             firmware_sha256=cpu_sources, flags=cpu_flags,

@@ -192,11 +192,14 @@ powercut_tests() {
         build/host/boot-fixtures/old-stub.fwsc
 }
 ui_renders() {
-    build ui_render ui_render -O1 -w -DMELODEE_USB_AUDIO=1 -DMELODEE_USB_HOST=1 -Ibuild/gen -Ifirmware/src -Itests || return
+    _ver=$(sed -n 's/^#define MELODEE_VERSION "\([^"]*\)".*/\1/p' firmware/src/melodee.c)   # (ABOUT with the real name)
+    [ -n "$_ver" ] || { fail "MELODEE_VERSION in firmware/src/melodee.c"; return; }
+    build ui_render ui_render -O1 -w -DMELODEE_VERSION="\"$_ver\"" -DMELODEE_USB_AUDIO=1 -DMELODEE_USB_HOST=1 \
+        -Ibuild/gen -Ifirmware/src -Itests || return
     mkdir -p build/ui_new/ppm build/ui_slot
     step "UI renders: layout lint (every screen and palette, every page, engine and column value), MONO gray, draw cost" \
         "$OUT/ui_render" build/ui_new build/ui_slot
-    build ui_render_whole ui_render -O1 -w -DMELODEE_USB_AUDIO=1 -DMELODEE_USB_HOST=1 -DMELODEE_CANVAS_ROWS=124 \
+    build ui_render_whole ui_render -O1 -w -DMELODEE_VERSION="\"$_ver\"" -DMELODEE_USB_AUDIO=1 -DMELODEE_USB_HOST=1 -DMELODEE_CANVAS_ROWS=124 \
         -Ibuild/gen -Ifirmware/src -Itests || return
     # Fresh reference images avoid stale names from earlier versions; ui_new
     # also contains generated manual assets which this check need not remove.

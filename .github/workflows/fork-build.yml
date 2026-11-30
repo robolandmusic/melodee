@@ -61,11 +61,12 @@ jobs:
           fi
           test "$(git -C "$AC79_SDK" rev-parse HEAD)" = d179b4484759423312073f5fbb232501aa491047
       - name: Build firmware
+        id: firmware
         run: |
           set -o pipefail
           ./build.sh 2>&1 | tee build-firmware.log
           git rev-parse HEAD > build/fork-commit.txt
-          (cd build && sha256sum melodee.fwsc melodee.bin > SHA256SUMS-fork)
+          (cd build && sha256sum melodee.fwsc melodee.bin melodee-res.bin > SHA256SUMS-fork)
       - name: Keep the build log
         if: always()
         uses: actions/upload-artifact@v4
@@ -87,7 +88,23 @@ jobs:
             LICENSE
             LICENSING.md
             LICENSES
+      # The package itself against the official releases it may replace, or be replaced by (tests/package_compare.py).
+      - name: Compare the package with official 1.6.0 and 1.6.1
+        run: |
+          set -o pipefail
+          bash tests/official_packages.sh official
+          version=$(sed -n 's/^#define MELODEE_VERSION "\([^"]*\)".*/\1/p' firmware/src/melodee.c)
+          python tests/package_compare.py build/melodee.fwsc official/melodee-1.6.0.fwsc official/melodee-1.6.1.fwsc \
+            --identity FM-1_900 --version "$version" 2>&1 | tee package-compare.txt
+      - name: Keep the package comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-compare-${{ github.run_number }}
+          path: package-compare.txt
+          if-no-files-found: ignore
       - name: Host and web tests
+        if: ${{ !cancelled() && steps.firmware.outcome == 'success' }}
         run: |
           set -o pipefail
           tests/run_tests.sh 2>&1 | tee host-tests.log
@@ -124,8 +141,8 @@ jobs:
           path: baselines
           if-no-files-found: ignore
 
-  # A checker for restoring a backup (tests/restore_check.c, .sh), built from this fork and from stock v1.6.1 with the
-  # same generated tables. Both are tried on a made-up backup. A real backup is private: it is only ever checked on its
+  # A checker for restoring a backup (tests/restore_check.c, .sh), built from this fork and from stock v1.6.1 each
+  # with its own generated tables, which must be the same. Both are tried on a made-up backup. A real backup is private: it is only ever checked on its
   # owner's PC, with the Windows programs kept here, and never uploaded.
   checker:
     runs-on: ubuntu-22.04
@@ -142,10 +159,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libharfbuzz-dev libfribidi-dev libraqm-dev gcc-mingw-w64-x86-64
           python -m pip install -r tools/requirements-build.txt
-      - name: Generate the tables
+      # The comparison itself, on two official packages: 1.6.1 must pass against 1.6.0, and a damaged copy must not.
+      - name: Try the package comparison on official packages
         run: |
-          python -c "import sys; sys.path.insert(0, 'tools'); import build; build.generate()"
-          python tools/gen_909_tables.py build/gen/x0x_drum_tables.h
+          set -euo pipefail
+          bash tests/official_packages.sh official
+          python tests/package_compare.py official/melodee-1.6.1.fwsc official/melodee-1.6.0.fwsc \
+            --identity FM-1_91061 --version v1.6.1
+          echo "== the wrong version name must fail"
+          if python tests/package_compare.py official/melodee-1.6.1.fwsc official/melodee-1.6.0.fwsc \
+            --identity FM-1_91061 --version v9.9.9; then exit 1; fi
+          echo "== a damaged package must fail"
+          python -c "d = bytearray(open('official/melodee-1.6.1.fwsc', 'rb').read()); d[300000] ^= 1; open('official/bad.fwsc', 'wb').write(d)"
+          if python tests/package_compare.py official/bad.fwsc official/melodee-1.6.0.fwsc \
+            --identity FM-1_91061 --version v1.6.1; then exit 1; fi
       - name: Restore checker
         run: |
           git fetch --depth 1 https://github.com/keremimo/melodee.git refs/tags/v1.6.1

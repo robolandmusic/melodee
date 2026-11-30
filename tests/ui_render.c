@@ -2380,6 +2380,12 @@ int main(int argc, char **argv)
         fprintf(rep, "(self-test: %u findings above are expected)\n\n", nfind);
         nfind = 0;
     }
+    /* fork: ABOUT's version (x 6) and its QR code (x 158) share their rows, and a drawn code is no text to the lint */
+    if (6 + text_w(TY_TX, MELODEE_VERSION) > 158 - 4) {
+        fprintf(rep, "ABOUT the version '%s' is %d px wide: it runs into the QR code\n", MELODEE_VERSION,
+                (int)text_w(TY_TX, MELODEE_VERSION));
+        nfind++;
+    }
     {   /* fork: JUNO's values as the knobs show them: the chorus modes keep their numerals */
         static const char *const W[][2] = {{"OFF", "Off"}, {"I", "I"}, {"II", "II"}, {"I+II", "I+II"}, {"P+S", "P+S"},
                                            {"BOOST", "Boost"}, {"GATE", "Gate"}};

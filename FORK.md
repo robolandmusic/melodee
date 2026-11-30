@@ -23,6 +23,7 @@ is not safe to install, and a passing run still needs a careful first try on the
 | JUNO engine (ID 22): voice, 70 presets, RANGE / VCA page | Built, all host tests pass (2026-11-30); not yet on hardware, its cost not measured |
 | JUNO chorus (I, II, I+II), stored with each sound | Built, all host tests pass (2026-11-30); not yet on hardware, its cost not measured |
 | Web editor: JUNO (RANGE, VCA and CHORUS controls), library fix | All web tests pass (2026-11-30), with the simulated device only |
+| Version name `v1.6.1-rob1`; the package compared with official 1.6.0 and 1.6.1 | Written 2026-11-30; see the latest `fork-rob1` workflow run |
 | Web editor: switching between backups | Not started |
 | Backup compatibility check against a v1.6.0 backup | A real v1.6.0 backup, checked on its owner's PC (2026-11-30): what it compares is the same as on stock but for the retired kits; not yet on hardware |
 
@@ -103,6 +104,16 @@ Modified 2026-11-30:
   flash as the editor does. Built from stock v1.6.1 and from this fork, it compares what each then holds (every
   object, project, user preset) and how each project sounds with its drums muted. The workflow tries it on a made-up
   backup and keeps the Windows builds. A real backup is checked on its owner's PC only and never uploaded.
+
+- **Version name**: `v1.6.1-rob1` at power-on, in ABOUT and in the editor, so that the fork cannot be taken for official
+  1.6.1. The package identity stays `FM-1_900`, as for any Melodee build that is not a release. `tools/build.py` reads
+  the name from `firmware/src/melodee.c`: the CPU measuring tools refuse a device whose name is not the build's. The
+  UI test draws ABOUT with the real name. Files: `firmware/src/melodee.c`, `tools/build.py`, `tests/run_tests.sh`,
+  `tests/ui_render.c`.
+- **Package comparison** (`tests/package_compare.py`, `official_packages.sh`, `fork-build.yml`): every build is compared
+  with the official 1.6.0 and 1.6.1 packages: the boot sector (the loader skips it only if it is the same), the boot
+  marker, the configuration sector, the update loader, and that the app expects exactly the factory data its package
+  carries. The restore checker now generates each source's tables itself and requires them to be the same.
 
 ## Compatibility notes
 

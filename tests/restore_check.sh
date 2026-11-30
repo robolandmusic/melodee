@@ -4,7 +4,8 @@
 #
 # Builds tests/restore_check.c from stock v1.6.1 and from this tree, and tries both on a made-up backup.
 #   tests/restore_check.sh STOCK      STOCK: the commit of stock v1.6.1, already fetched
-# Needs build/gen (tools/build.py generate()), git, cc and x86_64-w64-mingw32-gcc. Everything goes to checker/: the
+# Needs git, cc, x86_64-w64-mingw32-gcc and Python with tools/requirements-build.txt. Each tree makes its own tables,
+# which must be the same. Everything goes to checker/: the
 # Windows programs (win/), the made-up backup and both reports. Every check runs; the last line says how many failed.
 # A real backup is private: it is checked on its owner's PC only, with the Windows programs, and never uploaded.
 set -euo pipefail
@@ -14,8 +15,6 @@ out=$root/checker
 fails=0
 bad() { echo "FAIL: $1"; fails=$((fails + 1)); }
 
-test -f build/gen/melodee_tables.h
-git diff --quiet "$stock" HEAD -- tools assets || { echo "tools/ or assets/ differ from stock: so would the tables"; exit 1; }
 rm -rf "$out"
 mkdir -p "$out/win"
 
@@ -33,14 +32,19 @@ for t in stock fork; do
     [ "$(git -C "$dir" diff --numstat -- firmware | awk '{print $1, $2, $3}')" = "2 2 firmware/src/project.c" ] ||
         { echo "$t: project.c's host arrays are not as expected"; exit 1; }
     cp tests/restore_check.c "$dir/tests/"
-    mkdir -p "$dir/tests/win32/sys" "$dir/build"
+    mkdir -p "$dir/tests/win32/sys"
     cp tests/win32/sys/wait.h "$dir/tests/win32/sys/"
-    cp -r build/gen "$dir/build/"
     (cd "$dir"
+     python3 -c "import sys; sys.path.insert(0, 'tools'); import build; build.generate()" > /dev/null
+     python3 tools/gen_909_tables.py build/gen/x0x_drum_tables.h > /dev/null
+     test -f build/gen/melodee_tables.h
      cc $flags -o "$out/$t" tests/restore_check.c -lm
      cc $flags -g -fno-omit-frame-pointer -fsanitize=address -o "$out/$t-asan" tests/restore_check.c -lm
      $win -o "$out/win/$t.exe" tests/restore_check.c -lm -lwinpthread)
 done
+
+diff -rq build/check-stock/build/gen build/check-fork/build/gen && echo "the generated tables are the same" ||
+    bad "stock and the fork generate different tables"
 
 cd "$out"
 export ASAN_OPTIONS=detect_leaks=0             # (the objects read are kept to the end)
