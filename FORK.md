@@ -24,7 +24,7 @@ is not safe to install, and a passing run still needs a careful first try on the
 | JUNO chorus (I, II, I+II), stored with each sound | Built, all host tests pass (2026-11-30); not yet on hardware, its cost not measured |
 | Web editor: JUNO (RANGE, VCA and CHORUS controls), library fix | All web tests pass (2026-11-30), with the simulated device only |
 | Web editor: switching between backups | Not started |
-| Backup compatibility check against a v1.6.0 backup | Checker passes on a made-up backup, on Linux and Windows (2026-11-30); a real backup not checked yet |
+| Backup compatibility check against a v1.6.0 backup | A real v1.6.0 backup, checked on its owner's PC (2026-11-30): what it compares is the same as on stock but for the retired kits; not yet on hardware |
 
 ## Changes from Melodee v1.6.1
 
