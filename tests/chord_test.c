@@ -156,7 +156,7 @@ static int shapes_voicings(void)
         char b[12];
         ok = 1;
         for (s = 0; s <= (uint32_t)TP[P_SCALE].max; s++)
-            for (c = 1; c <= (uint32_t)TP[P_CHRD].max; c++)
+            for (c = 1; c < CH_AUTO; c++)               /* (fork: the plain modes; the retired AUTO, AUTO2 below) */
                 for (v = 0; v <= (uint32_t)TP[P_VOIC].max; v++)
                     for (note = 0; note < 128u; note++) {
                         t->p[P_SCALE] = (int16_t)s; t->p[P_CHRD] = (int16_t)c; t->p[P_VOIC] = (int16_t)v;
@@ -168,6 +168,15 @@ static int shapes_voicings(void)
                         ok &= str_len(b) >= 1u && str_len(b) <= 7u;
                     }
         bad += check("every scale x CHRD x VOIC x note: 1..4 notes, ascending, once each, 0..127, a name", ok);
+        /* fork: the smart modes are removed; their stored values (10, 11) play the key alone, as OFF does */
+        ok = TP[P_CHRD].max == CH_MELODY;
+        for (c = CH_AUTO; c <= (uint32_t)TP[P_CHRD].max; c++)
+            for (note = 0; note < 128u; note++) {
+                t->p[P_SCALE] = 1; t->p[P_CHRD] = (int16_t)c; t->p[P_VOIC] = VC_CLOSE;
+                n = chord_make(t, note, out, &r, &mask);
+                ok &= n == 1u && out[0] == note && !mask && r == (int32_t)note;
+            }
+        bad += check("fork: the retired AUTO and AUTO2 values play the key alone on every note", ok);
     }
     t->p[P_CHRD] = CH_OFF;
     bad += check("OFF: the note alone", chord_is(61, (const uint8_t[]){61, 0}));
