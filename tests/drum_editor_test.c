@@ -20,7 +20,7 @@ static int32_t audio(uint32_t blocks)
     return peak;
 }
 /* the SID kit's chip voice that took drum `sound` last (sounding, or waiting for a fade); 0: none */
-static const dsk_ch_t *sid_voice(uint32_t sound)
+static const dsk_ch_t *kit_chip(uint32_t sound)
 {
     dsk_part_t *K=dsk_of(TSEL);const dsk_ch_t *best=0;
     for(uint32_t k=0;K && k<DSK_NCH;k++){
@@ -29,8 +29,8 @@ static const dsk_ch_t *sid_voice(uint32_t sound)
     }
     return best;
 }
-static int32_t sid_tune(uint32_t sound){const dsk_ch_t *c=sid_voice(sound);return !c?0:c->restart?c->next.tune:c->tune;}
-static int32_t sid_length(uint32_t sound){const dsk_ch_t *c=sid_voice(sound);return !c?0:c->restart?c->next.length:c->length;}
+static int32_t sid_tune(uint32_t sound){const dsk_ch_t *c=kit_chip(sound);return !c?0:c->restart?c->next.tune:c->tune;}
+static int32_t sid_length(uint32_t sound){const dsk_ch_t *c=kit_chip(sound);return !c?0:c->restart?c->next.length:c->length;}
 static uint32_t blocks_until_free(void)
 {uint32_t n=0;while(active_count() && n<FS*4/CTL){audio(1);n++;}return n;}
 static int voices_sid(void)

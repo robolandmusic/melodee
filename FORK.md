@@ -18,7 +18,7 @@ is not safe to install, and a passing run still needs a careful first try on the
 |---|---|
 | Build pipeline: unmodified v1.6.1 builds and passes all tests on the fork | Verified on GitHub 2026-11-29 |
 | Songs: timing fix, 99 repeats, Repeats control | Built, all host tests pass (2026-11-29); not yet on hardware |
-| Remove Bluetooth MIDI, smart chords (AUTO/AUTO2), Sound designer | Written 2026-11-29; see the latest workflow run |
+| Remove Bluetooth MIDI, smart chords (AUTO/AUTO2), Sound designer | Built, all host tests pass (2026-11-30); not yet on hardware |
 | Drums: SID KIT only, other kits load as SID KIT | Written 2026-11-30; see the latest `fork-drums` workflow run |
 | JUNO engine (ID 22) from the Felucca DCO engine | Not started |
 | Web editor: JUNO pages, backup switching | Not started (repeat cap and chord list only) |
