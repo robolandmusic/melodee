@@ -159,13 +159,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libharfbuzz-dev libfribidi-dev libraqm-dev gcc-mingw-w64-x86-64
           python -m pip install -r tools/requirements-build.txt
-      # The comparison itself, on two official packages: 1.6.1 must pass against 1.6.0, and a damaged copy must not.
+      # The comparison itself, on two official packages: 1.6.1 must pass against both, 1.6.0 must not (its loader is not
+      # the base's), nor a wrong name or a damaged copy.
       - name: Try the package comparison on official packages
         run: |
           set -euo pipefail
           bash tests/official_packages.sh official
           python tests/package_compare.py official/melodee-1.6.1.fwsc official/melodee-1.6.0.fwsc \
-            --identity FM-1_91061 --version v1.6.1
+            official/melodee-1.6.1.fwsc --identity FM-1_91061 --version v1.6.1
+          echo "== another loader than the base's must fail, and nothing else in that package"
+          if python tests/package_compare.py official/melodee-1.6.0.fwsc official/melodee-1.6.1.fwsc \
+            --identity FM-1_91060 --version v1.6.0 > loader.txt; then exit 1; fi
+          grep '^FAIL' loader.txt
+          test "$(grep -c '^FAIL' loader.txt)" = 1
+          grep -q '^FAIL  the update loader' loader.txt
           echo "== the wrong version name must fail"
           if python tests/package_compare.py official/melodee-1.6.1.fwsc official/melodee-1.6.0.fwsc \
             --identity FM-1_91061 --version v9.9.9; then exit 1; fi

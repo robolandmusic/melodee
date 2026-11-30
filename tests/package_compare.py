@@ -15,7 +15,8 @@ What matters for an install over USB (firmware/loader/ldr_core.c):
   - the body is started only if the marker's length and CRC fit it (docs/BOOT-SAFETY.md);
   - 0x92000..0x92FFF holds the SDK's configuration files;
   - the loader is the package's own ota.bin, and writes the factory data from the package's res.bin: the app must
-    expect exactly that data (res_want).
+    expect exactly that data (res_want). The loader also holds firmware/src/usb.c, which 1.6.1 changed, so 1.6.0's
+    differs from 1.6.1's. This fork changed none of its sources, so its loader must be that of its base, 1.6.1.
 """
 import argparse
 import struct
@@ -35,6 +36,7 @@ OFFICIAL = {
     "f51bfc75654129874ea5b7d033335127c7112d7d8a3df056806fef38774eaf44": "1.6.0",
     "8555dc54670a9e39b352e228cf5fb5ecc877fc2b702f19631f155dd85e58ba66": "1.6.1",
 }
+BASE = "1.6.1"                                                  # the release this fork's sources come from
 OTA_TYPE, FLASH_TYPE = 100, 0
 SECTOR = 0x1000
 CONFIG_SEC = 0x92000
@@ -116,8 +118,12 @@ def against(p, o):
     check(p.sector(APP_LO) == o.sector(APP_LO),
           "sector 0x4000 (the directory and the boot stub) is byte for byte the same: the loader skips it")
     check(p.sector(CONFIG_SEC) == o.sector(CONFIG_SEC), "sector 0x92000 (the configuration files) is the same")
-    check(p.files[OTA_TYPE] == o.files[OTA_TYPE],
-          f"the update loader (ota.bin, {len(p.files[OTA_TYPE])} B) is byte for byte the same")
+    same = p.files[OTA_TYPE] == o.files[OTA_TYPE]
+    if OFFICIAL[o.digest] == BASE:
+        check(same, f"the update loader (ota.bin, {len(p.files[OTA_TYPE])} B) is byte for byte that of {BASE}, the base")
+    else:
+        info(f"the update loader: {'the same' if same else 'different'} "
+             f"({len(p.files[OTA_TYPE])} B, official {len(o.files[OTA_TYPE])} B)")
     info(f"the flash head 0x0..0x3FFF, which the loader never writes: "
          f"{'the same' if p.flash[:APP_LO] == o.flash[:APP_LO] else 'DIFFERENT'}")
     n = sum(p.sector(s) != o.sector(s) for s in range(BODY_LO, MARK_SEC, SECTOR))
