@@ -110,7 +110,19 @@ int main(void)
             putchar(',');
         js_str(ENGINES[eng_vis(k)]->name);
     }
-    printf("],\n\"TRK_DEF\":[");
+    printf("],\n\"JUNO\":{\"ids\":");                /* fork: JUNO's own values, and each preset's RANGE + 3 VCA + 6 CHORUS */
+    v[0] = P_JRANGE; v[1] = P_JVCA; v[2] = P_JCHO;
+    js_ints(v, 3);
+    printf(",\"desc\":[");
+    for (k = 0; k < 3u; k++) {
+        if (k)
+            putchar(',');
+        js_desc(param_desc_of(ENGI_JUNO, (uint32_t)v[k]));
+    }
+    printf("],\"x\":[");
+    for (k = 0; k < ENG_JUNO.npresets; k++)
+        printf("%s%d", k ? "," : "", DCO_PX[k][5] + 6 * JUNO_CHO[k]);
+    printf("]},\n\"TRK_DEF\":[");
     for (k = 0; k < NPART; k++)
         printf("%s[%d,%d]", k ? "," : "", TRK_DEF[k][0], TRK_DEF[k][1]);
     printf("],\n\"FM6\":{\"bank\":%u,\"init\":", 0u);   /* FM6: the packed patches */

@@ -22,7 +22,8 @@ is not safe to install, and a passing run still needs a careful first try on the
 | Drums: SID KIT only, other kits load as SID KIT | Built, all host tests pass (2026-11-30); not yet on hardware |
 | JUNO engine (ID 22): voice, 70 presets, RANGE / VCA page | Built, all host tests pass (2026-11-30); not yet on hardware, its cost not measured |
 | JUNO chorus (I, II, I+II), stored with each sound | Written 2026-11-30; see the latest `fork-chorus` workflow run |
-| Web editor: JUNO pages, backup switching | Started (JUNO is listed; RANGE, VCA and CHORUS have no controls yet) |
+| Web editor: JUNO (RANGE, VCA and CHORUS controls) | Written 2026-11-30; see the latest `fork-chorus` workflow run |
+| Web editor: switching between backups | Not started |
 | Backup compatibility check against a v1.6.0 backup | Not started |
 
 ## Changes from Melodee v1.6.1
@@ -88,6 +89,18 @@ Modified 2026-11-30:
   `tests/engine_retirement_test.c`, `LICENSING.md`.
 - **JUNO engine switch**: while JUNO's notes fade out under a newly picked engine (2.9 ms), they now keep JUNO's
   RANGE and VCA instead of reading the new engine's values. The chorus fades with them (`eng_juno.c` `juno_latch`).
+
+- **Web editor, JUNO**: a JUNO group with RANGE, VCA and CHORUS, shown for JUNO tracks. The editor re-reads their names
+  and ranges when the engine changes (a device without JUNO gets no extra requests). **Library fix**: those three
+  settings have names of their own only while a JUNO track is selected. The library names every value by its label
+  when the editor connects, so connecting on a JUNO track would have renamed them, and JUNO sounds could lose their
+  RANGE and VCA in the saved library and in exported files. The library now always uses the stock names (in this
+  fork since JUNO was added; stock Melodee never had the problem). Files: `web/editor.html`, `web/test_web.mjs`,
+  `tests/descdump.c`.
+- **Restore checker** (`tests/restore_check.c`, `tests/win32/`, `fork-build.yml`): restores a backup into simulated
+  flash as the editor does. Built from stock v1.6.1 and from this fork, it compares what each then holds (every
+  object, project, user preset) and how each project sounds with its drums muted. The workflow tries it on a made-up
+  backup and keeps the Windows builds. A real backup is checked on its owner's PC only and never uploaded.
 
 ## Compatibility notes
 

@@ -524,6 +524,7 @@ function mockTables() {
       if (mp) cmp(`${fe.name} ${p.name}`, { e: mp.e, env: mp.env, mono: mp.mono }, { e: p.e, env: p.env, mono: p.mono });
     });
   });
+  cmp("JUNO's RANGE, VCA and CHORUS, and each preset's (fork)", { ids: T.JUNO.ids, desc: T.JUNO.desc.map(norm), x: T.JUNO.x }, fw.JUNO);
   const m2 = E.makeMockDevice({ auto: false });   /* the mock's power-on sounds: its parts 1..4 */
   cmp("power-on sounds", m2.state.tracks.map((t) => [t.engine, t.preset]), fw.TRK_DEF);
   m2.stop();
@@ -1290,6 +1291,72 @@ async function editorSong() {
   l.close(); old.stop();
 }
 
+/* fork: JUNO's RANGE, VCA and CHORUS (ids 66, 67, 69) have names of their own only while a JUNO track is selected:
+   the library's keys never change with it, the editor re-reads them with the engine and shows them for JUNO alone */
+async function editorJuno() {
+  const { rq, done } = attachMock({});
+  const C = E.CMD, IDS = [66, 67, 69];
+  const info = E.parse[C.INFO](await rq(E.req.info()));
+  const descs = async () => {
+    const out = [];
+    for (let i = 0; i < info.pcount; i++) out.push(E.parse[C.DESC](await rq(E.req.desc(0, i))));
+    return out;
+  };
+  const dump = async () => E.parse[C.DUMP](await rq(E.req.dump()), info);
+  const labels = (pd) => IDS.map((i) => pd[i].label).join();
+  await rq(E.req.preset(12, 0));
+  const fm6 = await descs();
+  await rq(E.req.preset(22, 0));
+  const strings = await dump();
+  await rq(E.req.preset(22, 25));
+  const lead = await dump(), juno = await descs();
+  ok(labels(fm6) === "ATK,DEC,REL" && labels(juno) === "RANGE,VCA,CHORUS" && juno[68].label === "SUS" &&
+     juno[69].names.join() === "OFF,I,II,I+II", "fork: RANGE, VCA and CHORUS are named on a JUNO track alone");
+  ok(IDS.map((i) => strings.p[i]).join() === "1,0,2" && IDS.map((i) => lead.p[i]).join() === "1,1,0",
+     "fork: a JUNO preset brings them (STRINGS 8' ENV II, LEAD I 8' GATE OFF)");
+  await rq(E.req.set(0, 66, 2));
+  await rq(E.req.set(0, 69, 9));
+  const set = await dump();
+  ok(set.p[66] === 2 && set.p[69] === 3, "fork: the editor sets them, within their ranges");
+
+  const kf = E.paramKeys(fm6, info.pe0, info.pcount), kj = E.paramKeys(juno, info.pe0, info.pcount);
+  ok(eq(kf, kj) && new Set(kj).size === kj.length && IDS.every((i) => /^(ATK|DEC|REL)#\d$/.test(kj[i])),
+     "fork: library keys are the same, the stock ones, whichever track is selected");
+  const ctx = (keys) => ({ keys, engines: info.engines, firmware: info.version, pe0: info.pe0 });
+  const patch = { name: "MY JUNO", engine: 22, engineName: "JUNO", p: set.p.slice(), pattern: null, tags: [] };
+  for (const [from, to] of [[kj, kf], [kf, kj]]) {
+    const file = JSON.parse(JSON.stringify(E.libraryFile("library", [patch], ctx(from))));
+    const back = E.readLibraryFile(file, ctx(to)).patches[0];
+    ok(back.engineName === "JUNO" && eq(Array.from(back.p), Array.from(patch.p)),
+       `fork: a JUNO sound's library file keeps every value (saved with ${from === kj ? "JUNO" : "FM6"} selected, read with the other)`);
+  }
+  done();
+
+  const run = (code) => vm.runInNewContext(proto + code, { setTimeout, clearTimeout, setInterval, clearInterval, console });
+  const layout = html.slice(html.indexOf("const LAYOUT = (pe0)"), html.indexOf("/* globals that are actions or placeholders"));
+  const groups = (name) => run(`;const dev = { dump: { p: Array(124).fill(0), g: Array(45).fill(0) } }, engName = () => ${JSON.stringify(name)};
+    ${layout}; LAYOUT(116)`).filter((g) => g.t === "JUNO");
+  ok(groups("JUNO").length === 1 && groups("JUNO")[0].pages[0][2].join() === IDS.join() && !groups("FM6").length,
+     "fork: the JUNO group (RANGE VCA CHORUS) is shown for JUNO alone");
+  const reread = html.slice(html.indexOf("async function rereadEngineDesc"), html.indexOf("/* SCL changes the MPC pad"));
+  for (const [engines, want] of [[info.engines, [116, 117, 118, 119, 120, 121, 122, 123, ...IDS]],
+    [info.engines.slice(0, 22), [116, 117, 118, 119, 120, 121, 122, 123]]]) {
+    const asked = [], built = [];
+    const R = run(`;let dev = null; const assertSession = () => {};
+      let got, built; const getDescOrNull = async (s, i) => { got.push(i); return { label: "x" + i }; };
+      const buildGroups = () => { built.push(1); };
+      ${reread}
+      ;({ go: async (d, a, b) => { got = a; built = b; await rereadEngineDesc(d); } })`);
+    const d = { info: { pe0: 116, pcount: 124, engines: Array.from(engines) }, dump: { engine: 22, p: [] }, built: 22, pdesc: [] };
+    await R.go(d, asked, built);
+    const first = built.length;
+    asked.length = 0;
+    await R.go(d, asked, built);
+    ok(asked.join() === want.join() && first === 1 && built.length === 1,
+       `fork: a new engine re-reads ${want.length > 8 ? "JUNO's names too" : "only its own values on a device without JUNO"}, and rebuilds only for a change`);
+  }
+}
+
 /* Run the page's actual session helpers and connect-load path with delayed replies. */
 async function editorSessions() {
   const state = html.slice(html.indexOf("let busy = 0;"), html.indexOf("let dragging", html.indexOf("let busy = 0;")));
@@ -1791,6 +1858,7 @@ await editorMixer();
 await editorTrackParam();
 await editorSong();
 await editorSessions();
+await editorJuno();
 await editorFm6();
 await editorFm4();
 editorTabs();

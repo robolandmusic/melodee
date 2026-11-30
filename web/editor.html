@@ -1281,6 +1281,12 @@ function buildSlot(name, zonesIn) {
    matched by name. The old single-sound file ("felucca-patch" version 1, "Save to file") is read too. */
 const LIB = { FORMAT: "felucca-library", VERSION: 1 };
 
+/* fork: a JUNO track's RANGE, VCA and CHORUS (firmware params.c JUNO_ED) have the ids of three operator values. Their
+   names are there only while a JUNO track is selected: a library key is always the operator value's (as on stock), or
+   the library would be mapped to other keys, and lose them, with every other sound selected at connect */
+const JUNO_LABELS = { 66: ["RANGE", "ATK"], 67: ["VCA", "DEC"], 69: ["CHORUS", "REL"] };
+const JUNO_IDS = Object.keys(JUNO_LABELS).map(Number);
+
 /* parameter keys by id from the instrument DESCs */
 function paramKeys(pdesc, pe0, pcount) {
   const seen = {}, out = [];
@@ -1290,7 +1296,8 @@ function paramKeys(pdesc, pe0, pcount) {
       const slot=Math.floor((i-96)/4),field=["TYPE","MIX","RATE","CHAR"][(i-96)%4];
       out.push(`${slot ? `FX${slot+1}` : "FX"}.${field}`);continue;
     } /* New inserts must not inherit old FX / MIX / RATE labels. */
-    const l = (pdesc[i] && pdesc[i].label) || "P" + i;
+    let l = (pdesc[i] && pdesc[i].label) || "P" + i;
+    if (pe0 >= 81 && JUNO_LABELS[i]?.[0] === l) l = JUNO_LABELS[i][1];
     if (i === 8 && l === "QNT") { out.push("TQNT"); continue; }  /* scale QNT keeps its existing library key */
     seen[l] = (seen[l] || 0) + 1;
     out.push(seen[l] > 1 ? `${l}#${seen[l]}` : l);
@@ -2146,10 +2153,14 @@ function makeMockDevice(opt = {}) {
   ENG.push({name:"-",titles:["-","-"],edit:Array(8).fill(NONE),presets:[]},
     {name:"MIDI Track",titles:["MIDI Track","-"],edit:[D("CH",F.INT,1,16,1),E("TRS",["OFF","ON"],0),...Array(6).fill(NONE)],
       presets:[P("MIDI Track",[1,0,0,0,0,0,0,0],[0,0,0,0],0)]});
-  /* fork: 22 JUNO (eng_juno.c, juno_presets.h); RANGE and VCA are ids 66, 67 on a JUNO track (params.c JUNO_ED) */
+  /* fork: 22 JUNO (eng_juno.c, juno_presets.h); RANGE, VCA and CHORUS are ids 66, 67, 69 on a JUNO track (JUNO_ED) */
   ENG.push({name:"JUNO",titles:["DCO","VCF"],edit:[E("WAVE",["OFF","PLS","SAW","P+S"],2),D("PW",F.PCT,0,127,0),D("SUB",F.PCT,0,127,0),D("NOIS",F.PCT,0,127,0),
       D("CUT",F.PCT,0,127,90),D("RES",F.PCT,0,127,0),D("KEY",F.PCT,0,127,64),E("HPF",["BOOST","FLAT","236","754"],1)],
     presets:[P("STRINGS",[3,28,0,0,85,0,108,0],[86,89,86,100],0),P("BRASS",[2,102,0,0,35,13,86,1],[45,110,45,89],0),P("SYNTH BASS",[1,57,102,50,32,0,35,0],[0,91,0,94],0),P("PIANO",[1,80,86,0,65,12,27,1],[0,118,0,88],0),P("E PIANO",[1,0,0,0,16,31,35,3],[29,123,43,100],0),P("MOVING STR",[3,20,14,0,77,20,111,1],[65,124,88,93],0),P("CHOIR",[1,25,0,0,59,94,62,2],[88,63,127,110],0),P("FLUTES",[2,0,0,0,55,32,41,3],[73,122,0,80],0),P("STRINGS II",[3,51,0,0,71,14,84,1],[87,89,127,108],0),P("GUITAR",[3,65,0,0,12,15,30,1],[0,111,54,89],0),P("STEEL DRUM",[1,32,33,9,71,46,127,0],[0,85,0,95],0),P("SYNTH PAD",[1,22,37,0,37,0,127,0],[0,123,75,116],0),P("PLUCK SWP",[3,34,125,0,60,111,98,2],[0,125,0,118],0),P("SWEEP",[1,97,48,0,66,102,70,0],[0,125,53,118],0),P("DARK SYNTH",[3,0,127,0,56,86,71,0],[0,109,0,110],0),P("HARPSI",[1,27,35,0,127,127,86,3],[0,115,0,89],0),P("ORCHESTRA",[3,53,127,0,33,0,36,0],[76,124,50,111],0),P("DARK ENS",[3,57,75,0,55,0,107,0],[72,27,127,93],0),P("CHORUS BEL",[1,53,101,0,59,127,127,0],[0,116,0,113],0),P("ETHEREAL",[3,53,59,0,47,120,127,0],[98,110,127,112],0),P("BRASS SWEL",[2,56,70,0,43,17,84,0],[87,127,38,95],0),P("TRUMPET",[2,102,0,0,55,34,59,2],[53,118,48,79],0),P("BRASS III",[2,35,22,0,66,24,12,0],[86,127,94,95],0),P("FANFARE",[3,35,50,0,44,0,67,0],[90,127,75,110],0),P("BRASS ENS",[2,102,31,0,46,44,59,1],[68,127,97,91],0),P("LEAD I",[1,0,0,0,40,97,52,0],[0,108,73,27],0),P("LEAD II",[3,27,79,0,45,0,52,1],[29,83,91,118],0),P("SHARP REED",[3,37,0,0,33,0,65,0],[39,80,112,27],0),P("PICCOLO",[3,14,0,0,4,0,98,2],[68,127,106,82],0),P("CLARINET",[1,0,0,0,35,0,98,3],[53,127,106,54],0),P("BASSOON",[1,90,0,0,35,0,98,3],[53,127,106,39],0),P("ENGLISH HN",[1,102,0,0,70,48,27,3],[58,122,26,79],0),P("RECORDER",[1,8,0,0,6,0,127,1],[53,82,127,88],0),P("BASS CLAR",[1,0,0,0,48,36,58,1],[63,120,0,84],0),P("VIOLIN",[2,0,0,0,77,0,120,0],[81,108,57,85],0),P("BRASS+STR",[1,28,23,0,76,17,41,0],[82,118,53,108],0),P("HIGH STR",[1,51,0,0,84,8,71,2],[70,108,127,100],0),P("CELLO",[2,0,0,0,75,0,45,0],[83,118,90,91],0),P("LOW STRING",[3,41,0,0,71,0,103,0],[94,83,109,105],0),P("PHASE ENS",[1,53,0,0,79,0,127,0],[95,108,57,110],0),P("CHORUS VIB",[1,0,0,0,10,0,23,0],[0,125,47,118],0),P("ORGAN I",[1,27,23,0,43,76,127,0],[0,60,82,27],0),P("ORGAN II",[1,27,58,0,53,76,85,0],[0,60,82,27],0),P("COMBO ORG",[1,57,61,0,63,70,109,2],[0,110,43,109],0),P("CALLIOPE",[1,0,48,0,87,27,56,2],[57,127,127,53],0),P("FRONTIER",[1,43,29,0,69,54,52,0],[0,27,127,27],0),P("ACCORDION",[3,64,80,0,77,0,74,3],[58,63,110,58],0),P("ORGAN BELL",[3,68,85,0,61,0,127,0],[0,27,127,85],0),P("BRASSY ORG",[3,34,56,0,8,0,52,0],[0,94,109,27],0),P("E PIANO II",[1,71,0,0,50,69,80,1],[0,118,0,82],0),P("PIANO II",[1,36,115,0,47,0,5,1],[0,127,0,89],0),P("EP TREMOLO",[1,11,127,0,22,0,107,1],[0,118,60,118],0),P("CELESTE",[1,0,15,0,33,24,38,0],[0,108,0,118],0),P("CLAV",[1,102,0,0,7,11,0,1],[0,98,48,73],0),P("CLAV II",[1,91,7,0,32,0,0,2],[0,108,55,27],0),P("BASS II",[2,0,45,0,43,0,0,0],[0,95,9,82],0),P("BASS PLUCK",[3,30,0,0,37,29,43,0],[0,105,35,27],0),P("MEOW BASS",[2,37,0,0,45,100,65,0],[49,125,0,85],0),P("XYLOPHONE",[1,0,15,0,29,24,51,0],[0,87,29,97],0),P("PIZZICATO",[3,51,0,0,66,2,42,3],[0,63,0,65],0),P("KOTO",[1,94,2,0,40,58,75,3],[0,113,0,98],0),P("DARK PLUCK",[1,87,97,0,38,61,71,0],[0,111,15,117],0),P("PLUCK BELL",[1,9,49,0,39,0,127,0],[0,123,75,111],0),P("PERC PLUCK",[1,0,0,0,0,0,73,0],[0,79,78,118],0),P("NYLON GTR",[1,29,0,0,57,0,25,3],[0,125,0,89],0),P("LUTE",[1,105,0,0,29,0,86,0],[0,110,34,118],0),P("SPACE BELL",[1,0,0,0,70,127,74,0],[0,84,0,115],0),P("PING BELL",[1,52,0,0,76,127,127,0],[0,83,23,113],0),P("THUD WAH",[3,51,32,8,78,89,0,0],[0,27,102,108],0),P("GLASSY WAH",[1,28,0,0,24,34,65,0],[55,80,50,97],0)]});
+  const JUNO_ED = { 66: D("RANGE", F.ENUM, 0, 2, 1, ["16", "8", "4"], "FT"), 67: E("VCA", ["ENV", "GATE"], 0), 69: E("CHORUS", ["OFF", "I", "II", "I+II"], 0) };
+  /* each preset's RANGE + 3 VCA + 6 CHORUS (juno_presets.h DCO_PX, JUNO_CHO) */
+  const JUNO_X = [13,6,0,1,0,13,7,1,13,0,7,13,13,7,13,2,13,7,8,13,7,1,7,6,7,4,3,5,2,1,0,1,1,0,1,6,14,0,12,13,7,3,10,5,7,4,7,7,6,6,
+    1,2,2,9,0,3,0,4,2,7,7,13,14,7,1,1,8,8,13,1];
   const FM6_E = ENG.findIndex((e) => e.name === "FM6"), FM6_BANK = 0;
   /* the mock's demo sequences (the device powers on empty; it has no pattern library): absolute notes, 0 rest;
      flags 1 accent, 2 slide, 4 tie (holds the previous note). ACID, BEAT */
@@ -2202,7 +2213,7 @@ function makeMockDevice(opt = {}) {
     const k = (id - 61) % 5; return D(["A", "D", "S", "R", "LV"][k] + n,
       [F.TIME,F.TIME,F.PCT,F.TIME,F.PCT][k], 0,127,k === 2 || k === 4 ? 127 : 0); };
   const midiAudioDisabled = (engine, id) => engine === 21 && ([0,39,95].includes(id) || (id >= 96 && id <= 113));
-  const rawDesc = (scope, id) => scope === 0 && midiAudioDisabled(st.engine,id) ? {...TP[id],min:st.p[id],max:st.p[id],def:st.p[id]} : scope === 0 && id === P_MPCDEG ? {...TP[id], max: SCALE_DEGREES[st.p[26]] ?? 12} : scope === 0 && st.engine === 2 && id >= 61 && id <= 80 ? czDesc(id) : (scope === 0 && id < P_COUNT ? (id >= P_E0 ? ENG[st.engine].edit[id - P_E0] : TP[id])
+  const rawDesc = (scope, id) => scope === 0 && st.engine === 22 && JUNO_ED[id] ? JUNO_ED[id] : scope === 0 && midiAudioDisabled(st.engine,id) ? {...TP[id],min:st.p[id],max:st.p[id],def:st.p[id]} : scope === 0 && id === P_MPCDEG ? {...TP[id], max: SCALE_DEGREES[st.p[26]] ?? 12} : scope === 0 && st.engine === 2 && id >= 61 && id <= 80 ? czDesc(id) : (scope === 0 && id < P_COUNT ? (id >= P_E0 ? ENG[st.engine].edit[id - P_E0] : TP[id])
     : scope === 1 && id < G_COUNT ? GP[id] : null);
   const desc = (scope, id) => {
     const original = rawDesc(scope, id), start = scope === 0 ? 96 : 27, third = scope === 0 ? 111 : 42;
@@ -2256,6 +2267,9 @@ function makeMockDevice(opt = {}) {
     for (let i = P_RESERVED45; i < P_E0; i++) if (!trackOwn(i, P_E0)) st.p[i] = TP[i].def;   /* a factory preset turns the
                                                      matrix off; the chord keys, the steps and the other track
                                                      settings stay (ui.c apply_preset_to) */
+    if (st.engine === 22) {                           /* eng_juno.c juno_track_loaded */
+      st.p[66] = JUNO_X[pi] % 3; st.p[67] = Math.floor(JUNO_X[pi] / 3) % 2; st.p[69] = Math.floor(JUNO_X[pi] / 6);
+    }
     if (st.engine === 21) {
       st.p[P_E0] = st.sel + 1;
       for (let slot=0;slot<3;slot++) {st.p[96+slot*4]=0;st.p[108+slot]=0;}
@@ -2828,6 +2842,7 @@ function makeMockDevice(opt = {}) {
   return {
     state: st, sim,
     tables: { TP, GP, ENG, P_COUNT, G_COUNT, NSTEP, P_E0, G_ENGSEL, P_RESERVED45, NTRK,
+      JUNO: { ids: JUNO_IDS, desc: JUNO_IDS.map((id) => JUNO_ED[id]), x: JUNO_X },
       FM6: { bank: FM6_BANK, init: FM6.INIT_PK, factory: FM6.FACTORY_PK } },   /* test_web.mjs: == the firmware */
     stop: () => timers.forEach(clearInterval),
     access: { sysexEnabled: true, inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]]), onstatechange: null },
@@ -2932,7 +2947,7 @@ const GLYPH = {
   waveform_noise_white: 0xEA7A, waveform_harmonic: 0xEAC5,
 };
 /* section headings (LAYOUT titles) and page titles */
-const HEAD_IC = { ENV: "function_env_adsr_exp", LFO: "waveform_sine", MOD: "symbol_waves", EDIT: "ui_knob", VOICE: "symbol_keyboard",
+const HEAD_IC = { ENV: "function_env_adsr_exp", LFO: "waveform_sine", MOD: "symbol_waves", EDIT: "ui_knob", JUNO: "ui_knob", VOICE: "symbol_keyboard",
   SCL: "symbol_tuning", ARP: "control_arrow_up_down", "SEQ PATTERN": "symbol_grid",
   TEMPO: "note_eight", GLOBAL: "symbol_cog", INSTRUMENT: "symbol_keyboard" };
 const PAGE_IC = { FLT: "function_filter_lpf_peak", FILT: "function_filter_lpf_peak", 
@@ -3274,6 +3289,7 @@ const LAYOUT = (pe0) => [
   { t: "LFO", pages: [["LFO", 0, [9, 10, 11, 12]], ["LFO DEST", 0, [13, 14, 15, 16]], ...(pe0>=96 ? [["LFO 2",0,[92,93,94]]] : [])] },
   ...(pe0 >= 61 ? [{ t: "MOD", mod: 49 }] : []),   /* the matrix: P_M1SRC 49 .. P_M4AMT 60, one row per slot */
   { t: "EDIT", engine: true, pages: [["EDIT 1", 0, [pe0, pe0 + 1, pe0 + 2, pe0 + 3]], ["EDIT 2", 0, [pe0 + 4, pe0 + 5, pe0 + 6, pe0 + 7]]] },
+  ...(pe0 >= 81 && engName() === "JUNO" ? [{ t: "JUNO", pages: [["JUNO", 0, JUNO_IDS]] }] : []),   /* fork: RANGE VCA CHORUS */
   ...(pe0 >= 81 && engName() === "PHASE" && dev.dump.p[pe0+7]===1 ? [{t: "CZ ENVELOPES", pages: [
     ["DCW1 ENV", 0, [61,62,63,64]], ["DCW2 ENV", 0, [66,67,68,69]],
     ["DCA2 ENV", 0, [71,72,73,74]], ["DCO ENV", 0, [76,77,78,79]],
@@ -3462,9 +3478,11 @@ async function getDescOrNull(s, i, d = dev) { try { return await getDesc(s, i, d
 async function rereadEngineDesc(d = dev) {
   assertSession(d);
   const pe0 = d.info.pe0;
-  const before = JSON.stringify(d.pdesc.slice(pe0));
-  for (let i = 0; i < 8 && pe0 + i < d.info.pcount; i++) d.pdesc[pe0 + i] = await getDescOrNull(0, pe0 + i, d);
-  if (d.built !== d.dump.engine || (d.dump.engine===15 && d.builtMode!==d.dump.p[pe0+7]) || JSON.stringify(d.pdesc.slice(pe0)) !== before) buildGroups();
+  const ids = Array.from({ length: 8 }, (_, i) => pe0 + i).filter((i) => i < d.info.pcount);
+  if (pe0 >= 81 && d.info.engines.includes("JUNO")) ids.push(...JUNO_IDS);   /* fork: other names and ranges on JUNO */
+  const sig = () => JSON.stringify(ids.map((i) => d.pdesc[i])), before = sig();
+  for (const i of ids) d.pdesc[i] = await getDescOrNull(0, i, d);
+  if (d.built !== d.dump.engine || (d.dump.engine===15 && d.builtMode!==d.dump.p[pe0+7]) || sig() !== before) buildGroups();
 }
 
 /* SCL changes the MPC pad's degree range. Keep an already-built control current. */
