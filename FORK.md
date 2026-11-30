@@ -21,10 +21,10 @@ is not safe to install, and a passing run still needs a careful first try on the
 | Remove Bluetooth MIDI, smart chords (AUTO/AUTO2), Sound designer | Built, all host tests pass (2026-11-30); not yet on hardware |
 | Drums: SID KIT only, other kits load as SID KIT | Built, all host tests pass (2026-11-30); not yet on hardware |
 | JUNO engine (ID 22): voice, 70 presets, RANGE / VCA page | Built, all host tests pass (2026-11-30); not yet on hardware, its cost not measured |
-| JUNO chorus (I, II, I+II), stored with each sound | Written 2026-11-30; see the latest `fork-chorus` workflow run |
-| Web editor: JUNO (RANGE, VCA and CHORUS controls) | Written 2026-11-30; see the latest `fork-chorus` workflow run |
+| JUNO chorus (I, II, I+II), stored with each sound | Built, all host tests pass (2026-11-30); not yet on hardware, its cost not measured |
+| Web editor: JUNO (RANGE, VCA and CHORUS controls), library fix | All web tests pass (2026-11-30), with the simulated device only |
 | Web editor: switching between backups | Not started |
-| Backup compatibility check against a v1.6.0 backup | Not started |
+| Backup compatibility check against a v1.6.0 backup | Checker passes on a made-up backup, on Linux and Windows (2026-11-30); a real backup not checked yet |
 
 ## Changes from Melodee v1.6.1
 
