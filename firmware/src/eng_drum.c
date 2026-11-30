@@ -42,12 +42,25 @@ static uint32_t drum_lane(uint32_t note);
 static uint32_t drum_gm(const int16_t *p,uint32_t note,int32_t *st);
 static int32_t drum_event_pitch;
 static uint32_t drum_event_length;
-static int drum_is909(const track_t *t) { return t->p[P_E0] == DK_909; }
-static int drum_issid(const track_t *t) { return t->p[P_E0] == DK_SID; }
-static int drum_iscr(const track_t *t) { return t->p[P_E0] == DK_CR78; }
-static int drum_isfm(const track_t *t) { return t->p[P_E0] == DK_FM; }
-static int drum_islane(const track_t *t) { return t->p[P_E0] >= DK_CR78; }   /* the lane kits (drum_lanes.c) */
-static int drum_isone(const track_t *t) { return t->p[P_E0] >= DK_SID; }      /* a whole kit on one voice */
+/* Fork: SID KIT is the only kit. The other kits' stored values (808 = 4, 909 = 5, CR78 = 7, FM = 8) stay reserved,
+ * and every DRUM sound plays on the SID kit whatever its KIT says; the loaders turn such a sound into SID KIT
+ * (drum_to_sid: projects, user presets, song and pattern presets). These tests are constant, so the compiler drops
+ * the 808, 909, CR78 and FM code that this file and the ones it includes still hold. (Melodee: each compares
+ * t->p[P_E0] with its DK_ value.) */
+static int drum_is909(const track_t *t) { (void)t; return 0; }
+static int drum_issid(const track_t *t) { (void)t; return 1; }
+static int drum_iscr(const track_t *t) { (void)t; return 0; }
+static int drum_isfm(const track_t *t) { (void)t; return 0; }
+static int drum_islane(const track_t *t) { (void)t; return 0; }               /* the lane kits (drum_lanes.c) */
+static int drum_isone(const track_t *t) { (void)t; return 1; }                /* a whole kit on one voice */
+/* A sound saved with another kit becomes SID KIT: the three knobs those kits used differently (TONE, the filter's
+ * cutoff here; KICK, DIGI here; DRV, RES here) take SID KIT's own values, TUNE DECY SNAP ACC stay. 1: it was changed */
+static int drum_to_sid(int16_t *p)
+{
+    if (p[P_E0] == DK_SID) return 0;
+    p[P_E0] = DK_SID; p[P_E2] = 80; p[P_E6] = 0; p[P_E7] = 0;
+    return 1;
+}
 typedef struct dsk_part dsk_part_t;
 static uint32_t dsk_bytes(void);
 typedef struct dlk_part dlk_part_t;
@@ -170,7 +183,9 @@ static void drum_block(track_t *t)
     if(drum_is909(t)) { drum909_part_t *k=drum909_of(t); if(k)k->nz=d9_noise_block(&k->d,CTL); }
 }
 
-static const char *const N_DRUM_KIT[] = {"808", "808", "808", "808", "808", "909", "SID", "CR78", "FM"};
+/* Fork: only SID is offered. The retired kits keep their places as entries without a name (knobs step over them,
+ * the editor's SET cannot pick them: params.c enum_orig). (Melodee: "808" x 5, "909", "SID", "CR78", "FM".) */
+static const char *const N_DRUM_KIT[] = {"", "", "", "", "", "", "SID", "", ""};
 static const char *const N_DRUM_KICK[] = {"PUNCH", "ROUND"};
 
 /* General MIDI notes 35..81 -> the drum (DVT_*; DVT_PUNCH: the kick KICK picks) and semitones from its
@@ -372,8 +387,9 @@ static void drum_note_on(track_t *t, voice_t *v)
  * velocity in their trigger level: the voice's own (voice.c: x velocity) taken out again, ACC's put in */
 static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
 {
-    if(v->s[2]>=DK_SID || drum_isone(t)) {               /* the chip, the lane kits: on while any of it sounds */
-        if(v->s[2]==t->p[P_E0] && (drum_issid(t) ? dsk_tick(t) : dlk_tick(t))) { v->env=1<<24; return 32767*127/(v->vel?v->vel:1); }
+    if(v->s[2]>=DK_SID || drum_isone(t)) {               /* the chip: on while any of it sounds (fork: always the SID
+                                                          * kit, whatever KIT value the sound still carries) */
+        if(v->s[2]==DK_SID && dsk_tick(t)) { v->env=1<<24; return 32767*127/(v->vel?v->vel:1); }
         v->active=v->gate=v->stage=0; v->env=0; return 0;
     }
     if(v->s[5] && v->s[3]<=0){v->active=v->gate=v->stage=0;v->env=0;return 0;}
@@ -425,7 +441,7 @@ static __attribute__((noinline)) void drum_color(drum_lane_t *L,int32_t value,in
 }
 static void drum_render_into(track_t *t,voice_t *v,int32_t *out,uint32_t n,const vmod_t *m,dr_scratch_t *scratch,const int16_t *p)
 {
-    if (p[P_E0] == DK_SID) {
+    if (drum_issid(t)) {                                 /* (fork: always; the other kits' paths below are dead) */
         if (v->s[2] == DK_SID)
             dsk_render(t, out, n > CTL ? CTL : n, m, p);
         return;
@@ -480,14 +496,15 @@ static int32_t drum_keys(const track_t *t, uint32_t k)
 }
 
 /* {KIT, TUNE, TONE, DECY, SNAP, ACC, KICK, DRV} (SID: DIGI, RES; CR78: HATS); every kit suggests the BEAT pattern (GM notes) */
+/* Fork: the SID kit's two presets alone (Melodee: 808 KIT, 909 KIT, SID KIT, SID DIGI, CR78 KIT, FM KIT). A stored
+ * preset number is taken modulo this table, which keeps SID KIT (2 -> 0) and SID DIGI (3 -> 1); a sound of another
+ * kit becomes SID KIT, preset 0 (drum_to_sid, its callers). */
+#define DRUM_NPRESETS 2u
 static const preset_t DRUM_PRESETS[] = {
-    {"808 KIT", {DK_808, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0},
-    {"909 KIT", {DK_909, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0},
     {"SID KIT", {DK_SID, 64, 80, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0},    /* every drum on the SID */
     {"SID DIGI", {DK_SID, 64, 80, 64, 64, 100, 1, 0}, {0, 100, 127, 100}, 0, 0},   /* kick, snare on $D418 */
-    {"CR78 KIT", {DK_CR78, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0},
-    {"FM KIT", {DK_FM, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0},
 };
+_Static_assert(NELEM(DRUM_PRESETS) == DRUM_NPRESETS, "SID KIT and SID DIGI: stored preset numbers map onto them by parity");
 /* KIT SID: KICK is DIGI (KICK and SNARE on $D418), DRV the filter's resonance */
 static const char *const N_DRUM_DIGI[] = {"OFF", "ON"};
 static const param_desc_t DRUM_SID_DIGI = {"DIGI", F_ENUM, 0, 1, 0, N_DRUM_DIGI, 0};
@@ -504,7 +521,7 @@ static const engine_t ENG_DRUM = {
     .name = "DRUM",
     .page_title = {"KIT", "HIT"},
     .edit = {
-        {"KIT", F_ENUM, DK_808, DK_FM, DK_808, N_DRUM_KIT, 0},
+        {"KIT", F_ENUM, DK_808, DK_FM, DK_SID, N_DRUM_KIT, 0},   /* (the range as stored sounds have it; SID alone offered) */
         {"TUNE", F_PCT, 0, 127, 64, 0, 0},
         {"TONE", F_PCT, 0, 127, 64, 0, 0},
         {"DECY", F_PCT, 0, 127, 64, 0, 0},

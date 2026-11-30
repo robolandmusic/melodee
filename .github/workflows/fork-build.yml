@@ -100,3 +100,25 @@ jobs:
             host-tests.log
             build/host/log
           if-no-files-found: ignore
+      # Candidates only: what the golden sound hashes and cost budgets would be for this commit, written to copies.
+      # A change of sound is intentional only when reviewed; the files in tests/ are never rewritten here.
+      - name: Regenerate baseline candidates
+        if: always()
+        run: |
+          mkdir -p baselines
+          cp tests/golden.txt tests/cpu_baseline.txt tests/target_budget.txt baselines/
+          if [ -x build/host/regress ]; then
+            GOLDEN_UPDATE=1 BUDGET_UPDATE=1 build/host/regress baselines/golden.txt baselines/cpu_baseline.txt \
+              > baselines/regress-update.log 2>&1 || true
+          fi
+          if [ -f build/melodee.dis ]; then
+            BUDGET_UPDATE=1 python tests/target_budget.py build/melodee.dis baselines/target_budget.txt \
+              > baselines/target-update.log 2>&1 || true
+          fi
+      - name: Keep the baseline candidates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baselines-${{ github.run_number }}
+          path: baselines
+          if-no-files-found: ignore

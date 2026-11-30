@@ -977,6 +977,7 @@ static int project_restore_runtime(const project_t *input)
         }
         track_fx_normalize(t->p);
         t->preset = eng_extra_retired(e) ? s->preset : (uint8_t)(ENGINES[e]->npresets ? (s->preset >= PROJ_DEF_KEEP ? 0u : s->preset) % ENGINES[e]->npresets : 0u);
+        if (e == ENGI_DRUM && drum_to_sid(t->p)) t->preset = 0;   /* fork: a track of a removed kit is SID KIT now */
         t->pattern = p->pattern[k];
         memcpy(t->step, s->step, sizeof t->step);
         proj_steps(t->step);

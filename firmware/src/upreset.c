@@ -611,6 +611,7 @@ static int up_load_to(uint32_t k,uint32_t tr)
             if (!param_kept(i))
                 t->p[i] = param_reserved(i) ? 0 : v[i];
         t->preset = 0;
+        if (t->eng_req == ENGI_DRUM) drum_to_sid(t->p);  /* fork: a slot saved with a removed kit loads as SID KIT */
         if (up_native_cz(r))up_cz_raw(r,cz_patch_of(tr)->raw);
         if(r->engine==ENGI_DRUM){memset(drum_patch_of(tr),0,sizeof(drum_patch_t));if(r->ver==UP_VER_DRUM || r->ver==UP_VER_DRUM_GRID)up_drum_raw(r,drum_patch_of(tr));}
         if(r->engine==ENGI_PROPHET && r->ver==UP_VER_P5){memcpy(&p5_patch[tr],r->packed,sizeof(p5_patch_t));p5_ready[tr]=1;p5_track_accept(t);}
