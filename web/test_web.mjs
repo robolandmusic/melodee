@@ -71,7 +71,10 @@ ok(["FM-1", "FM-1 MIDI 1", "Melodee", "Felucca"].every(name => E.isDevicePort({n
   const midi=E.devicePresetRows(info,factoryNames,prefs).find(row=>row.engine===21);
   ok(midi && midi.canFavorite===false && !prefs.favorites[21],
      "shared: MIDI Track remains loadable without unsupported favorites");
-  ok(E.devicePresetRows(info,factoryNames,prefs).filter(row=>row.engine!==21).every(row=>row.canFavorite),
+  const juno=E.devicePresetRows(info,factoryNames,prefs).filter(row=>row.engine===22);
+  ok(juno.length===70 && juno.every(row=>!row.user && row.canFavorite===false) && !prefs.favorites[22],
+     "fork: JUNO's 70 factory presets remain loadable without unsupported favorites");
+  ok(E.devicePresetRows(info,factoryNames,prefs).filter(row=>row.engine!==21 && row.engine!==22).every(row=>row.canFavorite),
      "shared: factory sounds and saved slots retain their star controls");
   link.close();
 }
