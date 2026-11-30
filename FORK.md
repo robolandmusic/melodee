@@ -19,9 +19,10 @@ is not safe to install, and a passing run still needs a careful first try on the
 | Build pipeline: unmodified v1.6.1 builds and passes all tests on the fork | Verified on GitHub 2026-11-29 |
 | Songs: timing fix, 99 repeats, Repeats control | Built, all host tests pass (2026-11-29); not yet on hardware |
 | Remove Bluetooth MIDI, smart chords (AUTO/AUTO2), Sound designer | Built, all host tests pass (2026-11-30); not yet on hardware |
-| Drums: SID KIT only, other kits load as SID KIT | Written 2026-11-30; see the latest `fork-drums` workflow run |
-| JUNO engine (ID 22) from the Felucca DCO engine | Not started |
-| Web editor: JUNO pages, backup switching | Not started (repeat cap and chord list only) |
+| Drums: SID KIT only, other kits load as SID KIT | Built, all host tests pass (2026-11-30); not yet on hardware |
+| JUNO engine (ID 22): voice, 70 presets, RANGE / VCA page | Written 2026-11-30; see the latest `fork-juno` workflow run |
+| JUNO chorus (I, II, I+II) | Not started: the presets play without it |
+| Web editor: JUNO pages, backup switching | Started (JUNO is listed; RANGE and VCA have no controls yet) |
 | Backup compatibility check against a v1.6.0 backup | Not started |
 
 ## Changes from Melodee v1.6.1
@@ -67,8 +68,19 @@ Modified 2026-11-30:
   the default kit (`drums/808_kit`, `song/4track_mix`) are the SID kit's. The frozen save-format hash in
   `tests/recorded_note_wire_test.c` is **not** changed.
 
+- **JUNO engine** (number 22, listed last): a Juno-106 voice ported from the Felucca fork's DCO engine, with its 70
+  factory presets, value for value. DCO (WAVE, PW, SUB, NOIS), VCF (CUT, RES, KEY, HPF), and a JUNO page with RANGE
+  (16', 8', 4') and VCA (ENV, GATE). Four voices a track, three points of the voice budget each, rendered on both
+  cores. RANGE and VCA use two stored values that only the retired DIGITAL engine read, so no layout changes. The
+  voice cost is the Felucca fork's estimate, **not measured on Melodee**. Files: `firmware/src/eng_juno.c`,
+  `dco_dsp.c`, `dco_tables.h`, `juno_presets.h` (new), `core.h`, `engines.c`, `params.c`, `voice.c`, `ui.c`,
+  `browse.c`, `upreset.c`, `ui_menu.c`, `web/editor.html`; tests `tests/juno_test.c` (new),
+  `tests/engine_retirement_test.c`, `web/test_web.mjs`. Credits are in `LICENSING.md` and on the ABOUT page.
+
 ## Compatibility notes
 
+- Stock Melodee refuses a project with a JUNO track, and does not recognise a JUNO user preset.
+- JUNO's factory presets cannot be marked as favourites (there is no stored space for them); JUNO user presets can.
 - The whole SID kit plays on **one** voice (the 808 and 909 used up to eight), so taking that voice for another track
   stops all of its drums until the next hit, not one drum.
 - A project saved on this fork after its drums became SID KIT stays SID KIT on stock Melodee; its old kit is not

@@ -756,16 +756,20 @@ static void engine_batch_kernel(const void *data,int32_t *pcm)
     for(uint32_t k=0;k<DV_NLANE;k++)params[P_LN0+k]=j->lane_params[k];
     if(j->engine==&ENG_DRUM){dr_scratch_t scratch;drum_render_into(j->track,j->voice,pcm,j->n,&j->modulation,&scratch,params);}
     else if(j->engine==&ENG_SID)sid_render_into(j->track,j->voice,pcm,j->n,&j->modulation,params);
+    else if(j->engine==&ENG_JUNO)juno_render_into(j->track,j->voice,pcm,j->n,&j->modulation,params);   /* (fork) */
     else j->engine->render(j->track,j->voice,pcm,j->n,&j->modulation);
 }
 
 static inline void engine_join(void) {}
 static void engine_render(track_t *t,voice_t *v,const engine_t *e,int32_t *out,uint32_t n,const vmod_t *m)
 {
-    if(audio_batch_active && (e==&ENG_CZ || e==&ENG_SID || e==&ENG_DRUM)){
+    if(audio_batch_active && (e==&ENG_CZ || e==&ENG_SID || e==&ENG_DRUM || e==&ENG_JUNO)){
         engine_batch_t j;j.track=t;j.voice=v;j.engine=e;j.modulation=*m;j.n=n;
         for(uint32_t k=0;k<8u;k++)j.engine_params[k]=t->p[P_E0+k];
         for(uint32_t k=0;k<DV_NLANE;k++)j.lane_params[k]=t->p[P_LN0+k];
+        if(e==&ENG_JUNO){                              /* fork: an estimate of its own; counted with CZ-1 in profiles */
+            audio_batch_push_cost(engine_batch_kernel,&j,sizeof j,out,n,AP_CZ,JUNO_BATCH_COST);return;
+        }
         audio_batch_push(engine_batch_kernel,&j,sizeof j,out,n,e==&ENG_CZ?AP_CZ:e==&ENG_SID||drum_issid(t)?AP_SID:drum_is909(t)?AP_909:drum_isfm(t)?AP_FM6:AP_808);return;
     }
     e->render(t,v,out,n,m);
@@ -842,9 +846,11 @@ static __attribute__((noinline)) uint32_t track_render_audio(track_t *t, int32_t
                     env = 32767;
                 }
             }
+            int32_t adsr = env;
             if (e->amp)                                 /* the engine's own amplitude curve */
                 env = e->amp(t, v, env);
-            m.envq15 = e->ownenv ? 0 : env;
+            m.envq15 = e->ownenv ? 0 : e == &ENG_JUNO ? adsr : env;   /* (fork: JUNO's VCA GATE: the ADSR still moves
+                                                                       * the filter) */
             if (e == &ENG_SID)                          /* the chip's envelope counter (ENV3): ENV DEST, the matrix */
                 m.envq15 = sid_env_q15(t, v);
             m.amp1 = e->ownenv ? env : mulq15(env, v->vel * 258);

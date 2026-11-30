@@ -471,6 +471,7 @@ if sound && [ $TABLES = 1 ]; then
         -DMELODEE_LEGACY_EXTRAS=1 -O2 $FW -- "$OUT/noise_test" build/noise_demo
     t "FM6: the DX7's algorithms, pitch, levels, envelopes, modulation; DC, clipping, macros, patches, voices, cost, demos" \
         fm6_test -O2 $FW -- "$OUT/fm6_test" build/fm6_demo
+    t "JUNO (fork): pitch, DC, bounds, resonance, HPF, KEY, retrigger, GATE, voices, presets, batch parity" juno_test -O2 $FW
     t "FM6: native fp32 AMS against the double reference, every modulation" fm6_ams_test -O2 $FW
     if [ -n "${DEXED_SRC:-}" ]; then
         run "FM6 vs Dexed: informational fp32 render comparison (DEXED_SRC)" sh tests/fm6_parity.sh --quick --diagnostic

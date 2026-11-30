@@ -104,7 +104,8 @@ static const char *const N_MSRC[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", 
 static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "", "", "", "", "RATE",
                                      "VIB", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "DEPTH"};
 static const char *const N_ENGNAME[] = {"-", "-", MELODEE_LEGACY_EXTRAS ? "PHASE" : "-", "SID", "-", MELODEE_LEGACY_EXTRAS ? "VOICE" : "-", MELODEE_LEGACY_EXTRAS ? "TRIO" : "-", MELODEE_LEGACY_EXTRAS ? "WHEEL" : "-", "-", MELODEE_LEGACY_EXTRAS ? "PHYS" : "-",
-                                             "DRUM", MELODEE_LEGACY_EXTRAS ? "NOISE" : "-", "FM6", MELODEE_SLICE ? "SLICE" : "-", "-", "CZ-1", "-", "-", "-", "PROPHET", "-", "MIDI Track"};
+                                             "DRUM", MELODEE_LEGACY_EXTRAS ? "NOISE" : "-", "FM6", MELODEE_SLICE ? "SLICE" : "-", "-", "CZ-1", "-", "-", "-", "PROPHET", "-", "MIDI Track", "JUNO"};
+_Static_assert(sizeof N_ENGNAME / sizeof N_ENGNAME[0] == NENGINES, "a name for every engine number");
 
 #define PD(l, f, mn, mx, df) {l, f, mn, mx, df, 0, 0}
 #define PE(l, n, df) {l, F_ENUM, 0, (int16_t)(sizeof(n) / sizeof(n[0]) - 1), df, n, 0}
@@ -350,6 +351,15 @@ static const param_desc_t *global_desc(uint32_t id)
     }
     return &GP[id];
 }
+/* Fork: JUNO's RANGE and VCA (eng_juno.c), P_JRANGE and P_JVCA on a JUNO track; on any other engine those ids stay the
+ * inert values they were. 0: not one of them */
+static const char *const N_JRANGE[] = {"16", "8", "4"};
+static const char *const N_JVCA[] = {"ENV", "GATE"};
+static const param_desc_t JUNO_ED[2] = {{"RANGE", F_ENUM, 0, 2, 1, N_JRANGE, "FT"}, {"VCA", F_ENUM, 0, 1, 0, N_JVCA, 0}};
+static const param_desc_t *juno_ed(uint32_t e, uint32_t id)
+{
+    return e == ENGI_JUNO && (id == P_JRANGE || id == P_JVCA) ? &JUNO_ED[id - P_JRANGE] : 0;
+}
 static uint32_t scale_count(const track_t *t);          /* seq.c */
 static const param_desc_t *track_desc(const track_t *t, uint32_t id)
 {
@@ -383,6 +393,8 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
     }
     if (t->eng_req == 2u && id >= P_FM1_ATK && id <= P_FM4_LEVEL)
         return &CZ_ED[id - P_FM1_ATK];
+    if (juno_ed(t->eng_req, id))
+        return juno_ed(t->eng_req, id);
     if (id == P_MPCDEG) {                             /* a degree of the track's scale */
         static param_desc_t degree;
         degree = TP[P_MPCDEG];
@@ -403,6 +415,8 @@ static const param_desc_t *param_desc_of(uint32_t e, uint32_t id)
 {
     if (e == 2u && id >= P_FM1_ATK && id <= P_FM4_LEVEL)
         return &CZ_ED[id - P_FM1_ATK];
+    if (juno_ed(e, id))
+        return juno_ed(e, id);
     return id >= P_E0 ? &ENGINES[e]->edit[id - P_E0] : &TP[id];
 }
 
@@ -636,6 +650,7 @@ static const page_t PAGES[] = {
                                                                           * (QNT MPC only), not a page of its own */
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
+    {"JUNO", FAM_EDIT, SC_TRACK, GR_NONE, {P_JRANGE, P_JVCA, 0xFF, 0xFF}},   /* fork: a JUNO track's (page_visible) */
     {"DRUM SOUND",FAM_EDIT,SC_DRUM,GR_NONE,{0,1,2,3}},
     {"DRUM MIX",FAM_EDIT,SC_DRUM,GR_NONE,{0,4,255,255}},
     /* FM6 only (page_visible): the patch as the DX7 has it, its operators (PRESETS picks one), the functions */

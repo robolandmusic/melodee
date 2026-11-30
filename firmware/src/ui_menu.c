@@ -79,6 +79,10 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"https://github.com/w0ts/optimist", MC_URL},
     {"", MC_TEXT},
 #endif
+    {"KR-106 + FM-106 / JUNO (FORK)", MC_TITLE},       /* eng_juno.c, dco_dsp.c */
+    {"Kayrock Screenprinting, PatttF / GPL-3.0", MC_TEXT},
+    {"https://github.com/PatttF/fm-106", MC_URL},
+    {"", MC_TEXT},
     {"FELUCCA / UPSTREAM", MC_TITLE},                  /* Melodee is a modified Felucca */
     {"H\xFCgelton Instruments, Leo Kuroshita / GPL-3.0", MC_TEXT},
     {"https://github.com/hugelton/Felucca", MC_URL},

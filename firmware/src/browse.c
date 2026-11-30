@@ -30,6 +30,8 @@ static const char *const PRESET_CAT[NENGINES] = {
     [3] = "OLBBBBBBLLLLLLLLPSPPGGKKUUERFFFF",          /* SID */
     [10] = "DD",                                        /* DRUM: SID KIT, SID DIGI (fork: the other kits are removed) */
     [12] = "KEBRPEGUKRBEEKGSPLUEWEBEO",                 /* FM6, INIT VOICE */
+    [ENGI_JUNO] =                                       /* fork: JUNO's 70, ten a string */
+        "SRBKKSPWSU" "EPUFOKSSEP" "RRRRRLLWWW" "WWWWSSSSSS" "PGGGGGGGGK" "KKEKKBBBEU" "UUEUUUEEFF",
     [ENGI_CZ] = "ORRRSSSSSUUUBBBBURWSWWWWUKKKKKKKKGGGGGPPPEEEEEDEESSULLLLFDDDEFFFF",   /* INIT TONE, Casio's 64 */
     [ENGI_PROPHET] =                                    /* INIT, Sequential's 200 */
         "OOOKBPROOOGKLPWPOLOUUBEOEGFPOOBOEOOODDDEOOGKSGBPEPPLBROOOOPOKPKOFOSOOEPRODFLFOOEOULWOPBOLOPKFORGLPOBULROOSKOO"
