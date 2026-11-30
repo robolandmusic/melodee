@@ -20,7 +20,9 @@ static int fixture_tracks(uint32_t quant,const char *assignment)
     for(uint32_t k=0;k<NPART;k++){
         track_t *t=&trk[k];uint32_t category=(uint32_t)(assignment[k]-'0');
         host_preset(t,cpu_engines[category],0);
-        if(category>=4u)t->p[P_E0]=(int16_t)(category==4u?4:5);
+        /* fork: preset 0 is SID KIT now. These are the stored values of Melodee's 808 and 909 sounds (KIT 4 or 5,
+         * TONE 64), so the frozen hash of recorded_note_wire_test.c still proves that the bytes are stock's */
+        if(category>=4u){t->p[P_E0]=(int16_t)(category==4u?4:5);t->p[P_E2]=64;}
         t->p[P_VOICE]=V_POLY;t->p[P_LEVEL]=35;t->p[P_MUTE]=0;t->p[P_SLEN]=64;t->p[P_SDIV]=2;
         t->p[P_SSWING]=0;t->p[P_RECQ]=quant?3:0;t->p[P_AMODE]=0;t->p[P_QUANT]=0;
         t->p[P_FXTYPE]=t->p[P_FX2TYPE]=t->p[P_FX3TYPE]=0;

@@ -229,13 +229,12 @@ static void drum_hit(uint32_t k)
     last = (uint8_t)n;
 }
 
-/* t's voices started since the voice clock (vage) was a0 */
-static uint32_t started_since(const track_t *t, uint32_t a0)
+/* the drums struck on t's SID kit so far (fork: the kit plays on one voice, so its chip counts the hits, not the
+ * part's voices) */
+static uint32_t drums_struck(const track_t *t)
 {
-    uint32_t i, n = 0;
-    for (i = 0; i < NVOICE; i++)
-        n += t->v[i].active && t->v[i].age > a0;
-    return n;
+    const dsk_part_t *K = dsk_of(t);
+    return K ? K->age : 0u;
 }
 
 /* the demo song: T1 the power-on bass (TRK_DEF: PROPHET FUNK BASS II; ANALOG ACID until 2.0) (16 steps), T2 the
@@ -311,10 +310,10 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
             input_on(td, 39, 110);
             input_off(td, 39);                     /* a drum hit, not a held SAMPLE note tied over the next step */
             clap_done = 1;
-            clap_age = vage;
+            clap_age = drums_struck(td);
             clap_pass = 1;
         } else if (clap_pass == 1u && td->seq_idx == 4u) {
-            clap_hits = started_since(td, clap_age);   /* what step 4 triggered right after (36, 38, 42; not 39) */
+            clap_hits = drums_struck(td) - clap_age;   /* what step 4 triggered right after (36, 38, 42; not 39) */
             clap_pass = 2;
         }
         /* (b) MIDI ch 3 into the lead, early in its step 1 */

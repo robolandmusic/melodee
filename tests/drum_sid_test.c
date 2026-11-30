@@ -112,10 +112,14 @@ int main(int argc, char **argv)
             }
         }
         check("16 frame programs: TRI, PULSE or NOISE a step, steps and loops in range, a gate", ok);
-        check("KIT 6 is SID: factory kits SID KIT (DIGI OFF) and SID DIGI (DIGI ON)", ENG_DRUM.edit[0].max >= DK_SID &&
-              !strcmp(N_DRUM_KIT[DK_SID], "SID") && ENG_DRUM.npresets >= 4u && !strcmp(ENG_DRUM.presets[2].name, "SID KIT") &&
-              ENG_DRUM.presets[2].e[0] == DK_SID && !ENG_DRUM.presets[2].e[6] && !strcmp(ENG_DRUM.presets[3].name, "SID DIGI") &&
-              ENG_DRUM.presets[3].e[0] == DK_SID && ENG_DRUM.presets[3].e[6] == 1);
+        /* fork: SID is the only kit; its two presets are the whole table (stored numbers 2 and 3 map onto them) */
+        check("KIT 6 is SID: factory kits SID KIT (DIGI OFF) and SID DIGI (DIGI ON), the only two", ENG_DRUM.edit[0].max >= DK_SID &&
+              !strcmp(N_DRUM_KIT[DK_SID], "SID") && ENG_DRUM.npresets == 2u && !strcmp(ENG_DRUM.presets[0].name, "SID KIT") &&
+              ENG_DRUM.presets[0].e[0] == DK_SID && !ENG_DRUM.presets[0].e[6] && !strcmp(ENG_DRUM.presets[1].name, "SID DIGI") &&
+              ENG_DRUM.presets[1].e[0] == DK_SID && ENG_DRUM.presets[1].e[6] == 1 && 2u % ENG_DRUM.npresets == 0u && 3u % ENG_DRUM.npresets == 1u);
+        check("fork: the removed kits keep their KIT values as entries without a name; SID is the default", ENG_DRUM.edit[0].min == DK_808 &&
+              ENG_DRUM.edit[0].max == DK_FM && ENG_DRUM.edit[0].def == DK_SID && !N_DRUM_KIT[DK_808][0] && !N_DRUM_KIT[DK_909][0] &&
+              !N_DRUM_KIT[DK_CR78][0] && !N_DRUM_KIT[DK_FM][0]);
     }
     {   /* every drum alone, DIGI OFF: sounds, bounded, deterministic, over */
         int sound = 1, bounded = 1, det = 1, ends = 1, mapped = 1;
@@ -276,22 +280,24 @@ int main(int argc, char **argv)
         printf("SID KIT:   open hat after 150 ms: rms %.0f, recorded 50 ms long %.0f\n", full, cut);
         check("a recorded open hat of 50 ms releases early", cut < 0.5 * full);
     }
-    {   /* a kit switch: the 808's voices end, the SID kit takes over */
-        uint32_t before, after, one;
-        int32_t pk;
-        kit(0, 0);
-        for (i = 0; i < 8u; i++)
-            trk_note_on(&trk[0], DRUM_LANE_NOTE[i], 110);
-        run(0, 2);
-        before = voices_on();
-        trk[0].p[P_E0] = DK_SID;
-        run(0, 2);
-        after = voices_on();
-        trk_note_on(&trk[0], 38, 110);
-        pk = run(0, 4);
-        one = voices_on();
-        check("KIT 808 -> SID while ringing: the 808's voices end, SID plays on one", before == 8u && !after &&
-              one == 1u && pk > 1000);
+    {   /* fork: a sound that still carries a removed kit's value (808 909 CR78 FM) plays the SID kit, on one voice;
+         * the loaders' drum_to_sid makes it SID KIT: the knobs those kits used differently take SID KIT's values */
+        static const int16_t OLD[4] = {DK_808, DK_909, DK_CR78, DK_FM};
+        int plays = 1, converts = 1;
+        for (k = 0; k < 4u; k++) {
+            int32_t pk;
+            kit(0, 0);
+            trk[0].p[P_E0] = OLD[k];
+            for (i = 0; i < 8u; i++)
+                trk_note_on(&trk[0], DRUM_LANE_NOTE[i], 110);
+            pk = run(0, 4);
+            plays &= voices_on() == 1u && pk > 1000;
+            trk[0].p[P_E2] = 31; trk[0].p[P_E6] = 1; trk[0].p[P_E7] = 99; trk[0].p[P_E1] = 70; trk[0].p[P_E3] = 50;
+            converts &= drum_to_sid(trk[0].p) == 1 && trk[0].p[P_E0] == DK_SID && trk[0].p[P_E2] == 80 && !trk[0].p[P_E6] &&
+                        !trk[0].p[P_E7] && trk[0].p[P_E1] == 70 && trk[0].p[P_E3] == 50 && !drum_to_sid(trk[0].p);
+        }
+        check("fork: a sound of a removed kit plays the SID kit on one voice", plays);
+        check("fork: drum_to_sid makes it SID KIT once (TONE, DIGI, RES to its own; TUNE, DECY kept)", converts);
     }
     {   /* kick, tom and closed hat together, loud, DIGI off and on: never a wrapped sample (a sign-flip spike) */
         static const uint8_t TOMS[4] = {50, 48, 45, 41};
@@ -338,7 +344,8 @@ int main(int argc, char **argv)
             }
         }
         printf("SID KIT:   the 16 drums at once at the knobs' corners, velocity 127, RES 127: mix peak %d\n", (int)pk);
-        check("kick and snare within 0.3 .. 2 x the 808's; no clipping at the corners", ps[0] > p8[0] * 3 / 10 &&
+        /* (fork: preset 0, once the 808, is SID KIT itself now, so the two columns are the same kit) */
+        check("kick and snare within 0.3 .. 2 x preset 0's (the 808's in Melodee); no clipping at the corners", ps[0] > p8[0] * 3 / 10 &&
               ps[0] < p8[0] * 2 && ps[1] > p8[1] * 3 / 10 && ps[1] < p8[1] * 2 && pk < 32767);
     }
     if (argc > 1) {

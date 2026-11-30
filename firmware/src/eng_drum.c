@@ -389,6 +389,9 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
 {
     if(v->s[2]>=DK_SID || drum_isone(t)) {               /* the chip: on while any of it sounds (fork: always the SID
                                                           * kit, whatever KIT value the sound still carries) */
+        if(!v->active) return 0;                         /* fork: taken for another part (env_tick ended it): this block
+                                                          * fades it out, as the 808's did; Melodee's SID kit cut off
+                                                          * at full level, a click */
         if(v->s[2]==DK_SID && dsk_tick(t)) { v->env=1<<24; return 32767*127/(v->vel?v->vel:1); }
         v->active=v->gate=v->stage=0; v->env=0; return 0;
     }

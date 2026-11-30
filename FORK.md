@@ -19,7 +19,7 @@ is not safe to install, and a passing run still needs a careful first try on the
 | Build pipeline: unmodified v1.6.1 builds and passes all tests on the fork | Verified on GitHub 2026-11-29 |
 | Songs: timing fix, 99 repeats, Repeats control | Built, all host tests pass (2026-11-29); not yet on hardware |
 | Remove Bluetooth MIDI, smart chords (AUTO/AUTO2), Sound designer | Written 2026-11-29; see the latest workflow run |
-| Drums: SID KIT only, other kits load as SID KIT | Not started |
+| Drums: SID KIT only, other kits load as SID KIT | Written 2026-11-30; see the latest `fork-drums` workflow run |
 | JUNO engine (ID 22) from the Felucca DCO engine | Not started |
 | Web editor: JUNO pages, backup switching | Not started (repeat cap and chord list only) |
 | Backup compatibility check against a v1.6.0 backup | Not started |
@@ -51,7 +51,28 @@ Modified 2026-11-29:
   false, so its code is not linked. Files: `firmware/src/ui.c`, `ui_popup.c`, `ui_menu.c`, `tests/ui_render.c`,
   `tests/run_tests.sh`; deleted `tests/designer_test.c`. `ui_designer.c` stays in the tree, unused.
 
+Modified 2026-11-30:
+
+- **SID KIT is the only drum kit**: every DRUM sound plays on the SID kit. A sound saved with 808, 909, CR78 or FM
+  becomes SID KIT when a project, template, user preset or song/pattern preset is loaded: TONE, DIGI and RES take
+  SID KIT's values, TUNE, DECY, SNAP, ACC and each drum's own settings stay. The retired KIT values (4, 5, 7, 8) stay
+  valid in saved data. Grid hits, accents and chance are unchanged. Presets: SID KIT and SID DIGI. The other kits'
+  sources stay in the tree (the SID kit shares the 808's helpers) but their code is no longer linked. Files:
+  `firmware/src/eng_drum.c`, `engines.c`, `project.c`, `upreset.c`, `song_sound.c`, `browse.c`, `web/editor.html`,
+  `web/test_web.mjs`; tests adapted, `tests/drum_test.c` and `tests/drum_kits_test.c` deleted.
+- **SID kit click fixed**: when its voice was taken for another part, Melodee's SID kit played one more block at full
+  level and stopped. It now fades over that block, as the 808 did (`eng_drum.c` `drum_amp`, `tests/audio_test.c`).
+- **Reference values changed on purpose** (`tests/golden.txt`): the four removed kits' renders are gone, SID KIT and
+  SID DIGI are renumbered with the same hashes as in Melodee (their sound is unchanged), and the two renders that use
+  the default kit (`drums/808_kit`, `song/4track_mix`) are the SID kit's. The frozen save-format hash in
+  `tests/recorded_note_wire_test.c` is **not** changed.
+
 ## Compatibility notes
+
+- The whole SID kit plays on **one** voice (the 808 and 909 used up to eight), so taking that voice for another track
+  stops all of its drums until the next hit, not one drum.
+- A project saved on this fork after its drums became SID KIT stays SID KIT on stock Melodee; its old kit is not
+  remembered. Keep the original backup.
 
 - A song that uses more than 16 repeats in any section will **not load on stock Melodee**, and the stock web editor
   refuses to read it. Keep such songs on this fork, or lower the counts before switching back.

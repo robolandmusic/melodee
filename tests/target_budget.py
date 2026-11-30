@@ -201,7 +201,12 @@ def main():
     retired = {"trio_render", "trio_pass", "wheel_render", "wheel_block", "phys_render",
                "phase_render", "formant_render", "noise_render",
                "px_modal_block", "px_modal_run", "px_memb_block", "px_string_excite",
-               "px_string_run", "px_symp_run"}
+               "px_string_run", "px_symp_run",
+               # fork: SID KIT is the only kit, so the 808's and the 909's kernels are no longer linked
+               "dr_bd", "dr_sd", "dr_tom", "dr_rs", "dr_cl", "dr_cp", "dr_ma", "dr_metal", "dr_cb", "dr_cy",
+               "dr_hat", "dr8_run", "drum_source", "drum_limit", "drum_color", "dr_metal_tune",
+               "d9_render_bd", "d9_render_sd", "d9_render_tom", "d9_render_rim", "d9_render_clap",
+               "d9_render_smp"}
     disabled = set()
     missing = [n for n in FUNCS if n not in res and n not in OPTIONAL and n not in FEATURE_OPTIONAL and n not in retired and n not in disabled]
     if disabled: print("target: resident audio profile has delay/reverb disabled; their absent kernels are excluded")

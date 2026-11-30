@@ -85,11 +85,20 @@ static void overload(void)
 
     fresh();
     host_preset(&trk[0], ENGI_DRUM, 0);
+    /* fork: the SID kit plays every drum on one voice. Held, it is its part's lowest note, so it is protected;
+     * released (as the sequencer's hits are), it is freed at once, faded over the block rather than cut off */
     trk_note_on(&trk[0], 36, 100); trk_note_on(&trk[0], 38, 100);
-    lead = held(&trk[0], 36); extra = held(&trk[0], 38);
+    extra = held(&trk[0], 38);
+    for (i = 0; i < 4u; i++) mix_block(out, CTL);
+    shed_voice();
+    check("overload keeps the SID kit's one voice while it is held",
+          extra && extra->active && extra->gate && sounding() == 1u && !shed_count);
+    trk_note_off(&trk[0], 38);
+    mix_block(out, CTL);
+    check("a released SID kit drum is still ringing before the overload", extra && extra->active && !extra->gate && extra->env_out > 0);
     shed_voice(); mix_block(out, CTL);
-    check("overload frees a held one-shot drum without waiting for its decay",
-          lead && extra && lead->active && !extra->active && sounding() == 1u);
+    check("overload frees a one-shot drum without waiting for its decay, faded to zero (no click)",
+          extra && !extra->active && !extra->env_out && !sounding());
 
     fresh();
     trk[0].p[P_VOICE] = V_UNISON;

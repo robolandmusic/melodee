@@ -911,7 +911,7 @@ static int test_track_count(void)
     int bad = 0, ok;
     uint32_t i, n;
     char a[32], b[CF_DETAIL];
-    static const char *const DEF[NPART] = {"It's a Prophet 5", "SOLID BASS", "SYNTH.LEAD 1", "808 KIT"};
+    static const char *const DEF[NPART] = {"It's a Prophet 5", "SOLID BASS", "SYNTH.LEAD 1", "SID KIT"};   /* (fork) */
     ui_power_on();
     stop_transport();
     memset(proj_slot, 0, sizeof proj_slot);
@@ -922,7 +922,7 @@ static int test_track_count(void)
     for (i = 0; i < NPART; i++)
         ok &= trk[i].eng_req == TRK_DEF[i][0] && trk[i].preset == find_preset(TRK_DEF[i][0], DEF[i]) &&
               seq_is_empty(&trk[i]);
-    bad += check("a new song: four tracks, It's a Prophet 5, FM6 SOLID BASS, CZ-1 SYNTH.LEAD 1, 808 KIT; T1 selected",
+    bad += check("a new song: four tracks, It's a Prophet 5, FM6 SOLID BASS, CZ-1 SYNTH.LEAD 1, SID KIT; T1 selected",
                  ok && TRK_DEF[0][0] == ENGI_PROPHET && TRK_DEF[1][0] == ENGI_FM6 && TRK_DEF[2][0] == ENGI_CZ &&
                  TRK_DEF[3][0] == ENGI_DRUM);
     bad += check("  NEW SONG without a template: all four", template_tracks() == NPART);
@@ -1015,7 +1015,7 @@ static int test_track_count(void)
     ok = trk_n() == 3u && song.sel == 1 && msg_is("TRACK 2 REMOVED") && proj_cur == 0u;
     bad += check("  Yes: three tracks, the one after it selected in its place, still project A's", ok);
     ok = trk[0].p[P_LEVEL] == 40 && trk[0].step[0].note[0] == 60 &&
-         trk[1].p[P_LEVEL] == 60 && trk[1].eng_req == ENGI_DRUM && trk[1].p[P_E0] == 4 && trk[1].step[2].note[0] == 62 &&
+         trk[1].p[P_LEVEL] == 60 && trk[1].eng_req == ENGI_DRUM && trk[1].p[P_E0] == DK_SID && trk[1].step[2].note[0] == 62 &&   /* (fork: KIT 808 reloads as SID) */
          trk[2].p[P_LEVEL] == 70 && trk[2].step[3].note[0] == 63;
     bad += check("  T3, T4 moved down a place: their sound, level and steps", ok);
     bad += check("  their patterns too (old T3's bank 3 is T2's; old T2's gone)", pattern_at(1, 3)->step[6].note[0] == 72 &&
@@ -3542,7 +3542,7 @@ static int test_boot_template(void)
     trk[0].step[3].time = ST_NOTE; trk[0].step[3].n = 1; trk[0].step[3].note[0] = 60;
     project_save(0);                                     /* (A used: the template's project goes to B) */
     sheet_do("Load template");
-    ok = trk[1].p[P_LEVEL] == 77 && trk[2].eng_req == ENGI_DRUM && trk[2].p[P_E0] == 4 && fm6_fn[1][FN_PBUP] == 7u;
+    ok = trk[1].p[P_LEVEL] == 77 && trk[2].eng_req == ENGI_DRUM && trk[2].p[P_E0] == DK_SID && fm6_fn[1][FN_PBUP] == 7u;   /* (fork: KIT 808 reloads as SID) */
     for (i = 0; i < NPART; i++)
         ok &= seq_is_empty(&trk[i]);
     bad += check("LOAD on TMPL: its sounds, every pattern empty, SLOT on a free slot (B)", ok &&
