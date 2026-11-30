@@ -123,57 +123,71 @@ jobs:
           name: baselines-${{ github.run_number }}
           path: baselines
           if-no-files-found: ignore
-      # A checker for restoring a backup (tests/restore_check.c), built from this fork and from stock v1.6.1 with the
-      # same generated tables. Both are tried here on a made-up backup. A real backup is private: it is only ever
-      # checked on its owner's PC, with the Windows builds, and never uploaded.
-      - name: Restore checker
-        id: checker
-        if: ${{ !cancelled() }}
-        env:
-          STOCK: 165d177a425944f3d30b0b669255a6ed0050c3a5
+
+  # A checker for restoring a backup (tests/restore_check.c, .sh), built from this fork and from stock v1.6.1 with the
+  # same generated tables. Both are tried on a made-up backup. A real backup is private: it is only ever checked on its
+  # owner's PC, with the Windows programs kept here, and never uploaded.
+  checker:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    env:
+      STOCK: 165d177a425944f3d30b0b669255a6ed0050c3a5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
         run: |
-          set -euo pipefail
-          test -f build/gen/melodee_tables.h
-          sudo apt-get install -y gcc-mingw-w64-x86-64
+          sudo apt-get update
+          sudo apt-get install -y libharfbuzz-dev libfribidi-dev libraqm-dev gcc-mingw-w64-x86-64
+          python -m pip install -r tools/requirements-build.txt
+      - name: Generate the tables
+        run: |
+          python -c "import sys; sys.path.insert(0, 'tools'); import build; build.generate()"
+          python tools/gen_909_tables.py build/gen/x0x_drum_tables.h
+      - name: Restore checker
+        run: |
           git fetch --depth 1 https://github.com/keremimo/melodee.git refs/tags/v1.6.1
           test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$STOCK"
-          git diff --quiet "$STOCK" HEAD -- tools assets
-          git worktree add --detach build/stock "$STOCK"
-          cp -r tests/restore_check.c tests/win32 build/stock/tests/
-          mkdir -p build/stock/build checker/win checker/out-stock checker/out-fork
-          cp -r build/gen build/stock/build/
-          flags="-O1 -ffp-contract=off -w -Ibuild/gen -Ifirmware/src"
-          win="x86_64-w64-mingw32-gcc $flags -mno-ms-bitfields -static -Wl,--stack,16777216 -Itests/win32"
-          cc $flags -o checker/fork tests/restore_check.c -lm
-          $win -o checker/win/fork.exe tests/restore_check.c -lm -lwinpthread
-          (cd build/stock
-           cc $flags -o ../../checker/stock tests/restore_check.c -lm
-           $win -o ../../checker/win/stock.exe tests/restore_check.c -lm -lwinpthread)
-          checker/stock --demo checker/demo.bin
-          for b in stock fork; do
-            checker/$b checker/demo.bin checker/out-$b | tee checker/$b.txt
-            for n in 0 1 2; do checker/$b checker/demo.bin checker/out-$b audio $n | tee -a checker/$b.txt; done
-          done
-          echo "== lines that must be the same in both builds"
-          diff <(grep '^=' checker/stock.txt) <(grep '^=' checker/fork.txt)
-          grep -q '^= restore check: every object restored' checker/fork.txt
-          test "$(grep -c '^= audio .*, playing)$' checker/fork.txt)" = 3
-          if grep -E '^= audio .*(\(peak 0,|NOT )|CHANGED|CANNOT' checker/fork.txt; then exit 1; fi
-          echo "== the drums: a retired kit becomes SID KIT, a SID kit stays as it is (its preset renumbered)"
-          grep '^- project1 track 4: DRUM preset 0 KIT 4$' checker/stock.txt
-          grep '^- project1 track 4: DRUM preset 0 KIT 6$' checker/fork.txt
-          grep '^- project2 track 4: DRUM preset 2 KIT 6$' checker/stock.txt
-          grep '^- project2 track 4: DRUM preset 0 KIT 6$' checker/fork.txt
-          echo "== a damaged backup is refused"
-          python -c "d = bytearray(open('checker/demo.bin', 'rb').read()); d[120] ^= 1; open('checker/bad.bin', 'wb').write(d)"
-          if checker/fork checker/bad.bin checker/out-fork; then exit 1; fi
-          (cd checker/win && sha256sum fork.exe stock.exe | tee SHA256SUMS)
-      - name: Keep the restore checker (Windows)
-        if: ${{ !cancelled() && steps.checker.outcome == 'success' }}
+          bash tests/restore_check.sh "$STOCK"
+      - name: Keep the restore checker
         uses: actions/upload-artifact@v4
         with:
           name: restore-checker-${{ github.run_number }}
           path: |
             checker/win
+            checker/demo.bin
             checker/stock.txt
             checker/fork.txt
+
+  # The Windows programs themselves, on Windows. What they restore must be what the Linux builds restore; the sound is
+  # compared between stock and the fork only (the two systems' maths libraries may round differently).
+  checker-windows:
+    needs: checker
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: restore-checker-${{ github.run_number }}
+          path: c
+      - name: Restore checker on Windows
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd c
+          (cd win && sha256sum -c SHA256SUMS)
+          for t in stock fork; do
+            mkdir -p out-$t
+            win/$t.exe demo.bin out-$t | tr -d '\r' > win-$t.txt
+            for n in 0 1 2; do win/$t.exe demo.bin out-$t audio $n | tr -d '\r' >> win-$t.txt; done
+            cat win-$t.txt
+            echo "== $t: the same as on Linux, but for the sound"
+            diff <(grep -v '^= audio' $t.txt) <(grep -v '^= audio' win-$t.txt)
+            test "$(grep -c '^= audio [012], .*, playing)$' win-$t.txt)" = 3
+            if grep -E '\(peak 0,|NOT ' win-$t.txt; then exit 1; fi
+          done
+          echo "== stock and the fork, the sound included"
+          diff <(grep '^=' win-stock.txt) <(grep '^=' win-fork.txt)
+          echo "the sound on Linux and on Windows: $(diff <(grep '^= audio' fork.txt) <(grep '^= audio' win-fork.txt) > /dev/null && echo the same || echo not the same, for information)"

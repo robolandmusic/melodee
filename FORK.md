@@ -99,7 +99,7 @@ Modified 2026-11-30:
   RANGE and VCA in the saved library and in exported files. The library now always uses the stock names (in this
   fork since JUNO was added; stock Melodee never had the problem). Files: `web/editor.html`, `web/test_web.mjs`,
   `tests/descdump.c`.
-- **Restore checker** (`tests/restore_check.c`, `tests/win32/`, `fork-build.yml`): restores a backup into simulated
+- **Restore checker** (`tests/restore_check.c`, `restore_check.sh`, `tests/win32/`, `fork-build.yml`): restores a backup into simulated
   flash as the editor does. Built from stock v1.6.1 and from this fork, it compares what each then holds (every
   object, project, user preset) and how each project sounds with its drums muted. The workflow tries it on a made-up
   backup and keeps the Windows builds. A real backup is checked on its owner's PC only and never uploaded.

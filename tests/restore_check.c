@@ -14,7 +14,11 @@
  * difference. In the report, lines with "=" must be the same in both builds; lines with "-" are for information.
  * Before an image, a DRUM track of a retired kit gets the values the fork gives it (eng_drum.c drum_to_sid), and every
  * DRUM track preset 0 (the fork has two presets, not six), so that the images differ only where something else does.
- * A DRUM track on the SID kit already keeps its own values: those must be the same. */
+ * A DRUM track on the SID kit already keeps its own values: those must be the same.
+ *
+ * Build it with tests/restore_check.sh: the host build of project.c mirrors four project slots (never the firmware:
+ * FM1_IRQ_TARGET), and writing slots 5..32 past them would wipe this program's own data. The script gives its copies
+ * of both sources room for 32. What the backup holds is counted before anything is restored, and compared after. */
 #define BACKUP_TEST_NO_MAIN
 #include "backup_test.c"
 
@@ -52,6 +56,29 @@ static int read_objects(const char *path)
     return obj_in[0].id != 0u || obj_in[1].id != 1u;   /* (the editor's order: the current state, the settings, ..) */
 }
 
+/* what was read: its objects with data, the projects among them, a CRC of all of it. main keeps the first on its stack,
+ * away from the data a stray write would reach */
+typedef struct { uint32_t objects, projects, crc; } contents_t;
+static contents_t contents(void)
+{
+    contents_t c = {0, 0, 0xFFFFFFFFu};
+    for (uint32_t i = 0; i < obj_n; i++) {
+        uint32_t h[3] = {obj_in[i].id, obj_in[i].size, obj_in[i].crc};
+        c.crc = st_crc32_update(c.crc, h, sizeof h);
+        c.crc = st_crc32_update(c.crc, obj_in[i].data, obj_in[i].size);
+        if (obj_in[i].size) {
+            c.objects++;
+            c.projects += obj_in[i].id > 1u && ed_bk_project(obj_in[i].id);
+        }
+    }
+    return c;
+}
+static int intact(contents_t want)
+{
+    contents_t now = contents();
+    return now.objects == want.objects && now.projects == want.projects && now.crc == want.crc;
+}
+
 /* object id as GET sends it (a saved project's flash sectors are not next to each other): its length, or -1 */
 static int object_bytes(uint32_t id, uint8_t *out)
 {
@@ -66,11 +93,12 @@ static int object_bytes(uint32_t id, uint8_t *out)
 }
 
 /* every object as the editor puts it: each one's size first, then the objects, the settings and the current state last.
- * say: report each */
-static int restore(int say)
+ * say: report each. *done: the objects with data that are stored as they were; returns the failures */
+static int restore(int say, uint32_t *done)
 {
     static uint8_t now[ED_BK_MAX];
     int bad = 0;
+    *done = 0;
     reset();
     up_boot();
     for (uint32_t i = 0; i < obj_n; i++)
@@ -85,14 +113,17 @@ static int restore(int say)
     for (uint32_t k = 0; k < obj_n; k++) {
         uint32_t i = k + 2u < obj_n ? k + 2u : k + 2u == obj_n ? 1u : 0u, rc;
         const char *back = "-";
+        int same = 1;
         rc = put_all(obj_in[i].id, obj_in[i].data, obj_in[i].size, obj_in[i].crc);
         if (obj_in[i].id > 1u) {                      /* what is stored now, as a new backup would have it */
             int len = object_bytes(obj_in[i].id, now);
-            back = len == (int)obj_in[i].size && !memcmp(now, obj_in[i].data, (uint32_t)len) ? "unchanged" : "CHANGED";
+            same = len == (int)obj_in[i].size && !memcmp(now, obj_in[i].data, (uint32_t)len);
+            back = same ? "unchanged" : "CHANGED";
         }
         if (say && (obj_in[i].size || rc))
             printf("= object %u, %u bytes: rc %u, stored %s\n", obj_in[i].id, obj_in[i].size, rc, back);
-        bad += rc != 0u;
+        bad += rc || !same;
+        *done += obj_in[i].size && !rc && same;
     }
     if (say) {
         persist_t ps;
@@ -114,8 +145,8 @@ static void drums_to_sid(void)
         }
 }
 
-/* the state as it is: its tracks, then its full project record with the drums as above */
-static void report(const char *out, const char *label)
+/* the state as it is: its tracks, then its full project record with the drums as above; 0 ok */
+static int report(const char *out, const char *label)
 {
     static union { uint32_t align; uint8_t raw[BANK_STORE_SIZE]; } img;
     char path[512];
@@ -137,7 +168,7 @@ static void report(const char *out, const char *label)
     project_capture(&proj_scratch);
     if (!bank_pack(img.raw, &proj_scratch, 1)) {
         printf("= %s: record CANNOT be packed\n", label);
-        return;
+        return 1;
     }
     printf("= %s: globals %08x, whole record %08x\n", label, st_crc32(song.g, sizeof song.g),
            st_crc32(img.raw, sizeof img.raw));
@@ -146,6 +177,7 @@ static void report(const char *out, const char *label)
         fwrite(img.raw, 1, sizeof img.raw, f);
         fclose(f);
     }
+    return 0;
 }
 
 static int saved(uint32_t slot)
@@ -168,14 +200,19 @@ static int cold_load(uint32_t slot)
     return proj_cur != slot;
 }
 
-static void presets(void)
+/* every user preset on track 1; returns the failures */
+static int presets(void)
 {
     static union { uint32_t align; uint8_t raw[BANK_STORE_SIZE]; } img;
+    int bad = 0;
+    uint32_t n = 0;
     for (uint32_t k = 0; k < UP_SLOTS; k++) {
         if (!up_used(k))
             continue;
+        n++;
         if (up_load_to(k, 0)) {
             printf("= user preset %u: NOT loaded\n", k + 1u);
+            bad++;
             continue;
         }
         if (trk[0].eng_req == ENGI_DRUM)
@@ -184,9 +221,13 @@ static void presets(void)
         project_capture(&proj_scratch);
         if (bank_pack(img.raw, &proj_scratch, 1))
             printf("= user preset %u: engine %u, record %08x\n", k + 1u, trk[0].eng_req, st_crc32(img.raw, sizeof img.raw));
-        else
+        else {
             printf("= user preset %u: engine %u, record CANNOT be packed\n", k + 1u, trk[0].eng_req);
+            bad++;
+        }
     }
+    printf("= %u user presets\n", n);
+    return bad;
 }
 
 /* state n (0 the current one, else project n) played in pattern mode with every DRUM track muted. A process of its
@@ -281,17 +322,24 @@ int main(int argc, char **argv)
         printf("cannot read %s, or an object's size or CRC is wrong\n", argv[1]);
         return 2;
     }
+    const contents_t want = contents();
+    uint32_t done = 0, loaded = 0;
     if (argc == 5) {
         uint32_t n = (uint32_t)atoi(argv[4]);
-        if (n > PROJ_SLOTS || restore(0)) {
+        if (n > PROJ_SLOTS || restore(0, &done) || done != want.objects || !intact(want)) {
             printf("= audio %u: the backup was NOT restored\n", n);
             return 1;
         }
-        return play(n);
+        bad = play(n);
+        if (!intact(want)) {
+            printf("= audio %u: the backup in memory is DAMAGED\n", n);
+            return 1;
+        }
+        return bad;
     }
-    bad = restore(1);
-    report(argv[2], "current");
-    presets();
+    bad = restore(1, &done);
+    bad += report(argv[2], "current");
+    bad += presets();
     for (uint32_t s = 0; s < PROJ_SLOTS; s++)
         if (saved(s)) {
             char label[16];
@@ -299,9 +347,13 @@ int main(int argc, char **argv)
             if (cold_load(s)) {
                 printf("= %s: NOT loaded\n", label);
                 bad++;
-            } else
-                report(argv[2], label);
+            } else {
+                loaded++;
+                bad += report(argv[2], label);
+            }
         }
-    printf("= restore check: %s\n", bad ? "FAILED" : "every object restored, every project loaded");
+    bad += done != want.objects || loaded != want.projects || !want.objects || !intact(want);
+    printf("= restore check: %u of %u objects restored, %u of %u projects loaded, the backup in memory %s: %s\n", done,
+           want.objects, loaded, want.projects, intact(want) ? "intact" : "DAMAGED", bad ? "FAILED" : "ok");
     return bad != 0;
 }
