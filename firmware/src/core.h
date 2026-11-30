@@ -150,11 +150,13 @@ enum {                          /* per-track parameters */
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
-/* Fork: JUNO's RANGE and VCA (eng_juno.c) use two of retired DIGITAL's inert operator values, so no layout changes;
- * their descriptors for JUNO are params.c JUNO_ED. */
+/* Fork: JUNO's RANGE, VCA and CHORUS (eng_juno.c) use three of retired DIGITAL's operator values, so no layout changes.
+ * Only PHASE reads those too (retired, reference tests only); CZ-1's tones are its own. P_FM2_SUS between them stays
+ * unused: its default, 127, is no OFF. Their descriptors for JUNO are params.c JUNO_ED. */
 #define P_JRANGE P_FM2_ATK
 #define P_JVCA P_FM2_DEC
-_Static_assert(P_JVCA == P_JRANGE + 1, "JUNO_ED's order");
+#define P_JCHO P_FM2_REL
+_Static_assert(P_JVCA == P_JRANGE + 1 && P_JCHO == P_JRANGE + 3, "JUNO_ED's order");
 #define FX_SLOTS 3u
 #define FX_PARAMS 4u
 /* Append-only effect IDs; shared pickers leave MIDI-only IDs empty. */

@@ -20,9 +20,9 @@ is not safe to install, and a passing run still needs a careful first try on the
 | Songs: timing fix, 99 repeats, Repeats control | Built, all host tests pass (2026-11-29); not yet on hardware |
 | Remove Bluetooth MIDI, smart chords (AUTO/AUTO2), Sound designer | Built, all host tests pass (2026-11-30); not yet on hardware |
 | Drums: SID KIT only, other kits load as SID KIT | Built, all host tests pass (2026-11-30); not yet on hardware |
-| JUNO engine (ID 22): voice, 70 presets, RANGE / VCA page | Written 2026-11-30; see the latest `fork-juno` workflow run |
-| JUNO chorus (I, II, I+II) | Not started: the presets play without it |
-| Web editor: JUNO pages, backup switching | Started (JUNO is listed; RANGE and VCA have no controls yet) |
+| JUNO engine (ID 22): voice, 70 presets, RANGE / VCA page | Built, all host tests pass (2026-11-30); not yet on hardware, its cost not measured |
+| JUNO chorus (I, II, I+II), stored with each sound | Written 2026-11-30; see the latest `fork-chorus` workflow run |
+| Web editor: JUNO pages, backup switching | Started (JUNO is listed; RANGE, VCA and CHORUS have no controls yet) |
 | Backup compatibility check against a v1.6.0 backup | Not started |
 
 ## Changes from Melodee v1.6.1
@@ -71,11 +71,23 @@ Modified 2026-11-30:
 - **JUNO engine** (number 22, listed last): a Juno-106 voice ported from the Felucca fork's DCO engine, with its 70
   factory presets, value for value. DCO (WAVE, PW, SUB, NOIS), VCF (CUT, RES, KEY, HPF), and a JUNO page with RANGE
   (16', 8', 4') and VCA (ENV, GATE). Four voices a track, three points of the voice budget each, rendered on both
-  cores. RANGE and VCA use two stored values that only the retired DIGITAL engine read, so no layout changes. The
-  voice cost is the Felucca fork's estimate, **not measured on Melodee**. Files: `firmware/src/eng_juno.c`,
+  cores. RANGE and VCA use two stored values of the retired DIGITAL engine (the retired PHASE reads them too, but
+  neither is in a release build), so no layout changes. The voice cost is the Felucca fork's estimate, **not measured on Melodee**. Files: `firmware/src/eng_juno.c`,
   `dco_dsp.c`, `dco_tables.h`, `juno_presets.h` (new), `core.h`, `engines.c`, `params.c`, `voice.c`, `ui.c`,
   `browse.c`, `upreset.c`, `ui_menu.c`, `web/editor.html`; tests `tests/juno_test.c` (new),
   `tests/engine_retirement_test.c`, `web/test_web.mjs`. Credits are in `LICENSING.md` and on the ABOUT page.
+
+- **JUNO chorus** (CHORUS on the JUNO page: OFF, I, II, I+II): the Juno-106's BBD chorus, one for each JUNO track and
+  stored with its sound, as a Juno-106 patch stores it. The 70 presets have their patches' own settings (32 off, 24 I,
+  14 II; I+II is there to pick). I and II are stereo, I+II is mono. Rates, depths and the dry/wet mix are fm-106's;
+  the fixed-point code is adapted from the Felucca fork, whose swing is half of what its comments say (corrected
+  here). It follows the track's level, pan, mute and sends; a track's USB stem has its mono sum. It uses a third
+  stored value of the retired DIGITAL engine, so no layout changes. OFF changes no sample. About 1.2 KB of working
+  memory a JUNO track; its CPU cost is **not measured**. Files: `firmware/src/juno_chorus.c` (new), `eng_juno.c`,
+  `juno_presets.h`, `core.h`, `params.c`, `engines.c`, `voice.c`, `mix.c`, `ui.c`, `tests/juno_test.c`,
+  `tests/engine_retirement_test.c`, `LICENSING.md`.
+- **JUNO engine switch**: while JUNO's notes fade out under a newly picked engine (2.9 ms), they now keep JUNO's
+  RANGE and VCA instead of reading the new engine's values. The chorus fades with them (`eng_juno.c` `juno_latch`).
 
 ## Compatibility notes
 

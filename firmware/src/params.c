@@ -351,14 +351,20 @@ static const param_desc_t *global_desc(uint32_t id)
     }
     return &GP[id];
 }
-/* Fork: JUNO's RANGE and VCA (eng_juno.c), P_JRANGE and P_JVCA on a JUNO track; on any other engine those ids stay the
- * inert values they were. 0: not one of them */
+/* Fork: JUNO's RANGE, VCA and CHORUS (eng_juno.c), P_JRANGE, P_JVCA and P_JCHO on a JUNO track; on any other engine
+ * those ids stay the inert values they were. 0: not one of them */
 static const char *const N_JRANGE[] = {"16", "8", "4"};
 static const char *const N_JVCA[] = {"ENV", "GATE"};
-static const param_desc_t JUNO_ED[2] = {{"RANGE", F_ENUM, 0, 2, 1, N_JRANGE, "FT"}, {"VCA", F_ENUM, 0, 1, 0, N_JVCA, 0}};
+static const char *const N_JCHO[] = {"OFF", "I", "II", "I+II"};
+static const param_desc_t JUNO_ED[4] = {
+    {"RANGE", F_ENUM, 0, 2, 1, N_JRANGE, "FT"},
+    {"VCA", F_ENUM, 0, 1, 0, N_JVCA, 0},
+    {0, F_INT, 0, 0, 0, 0, 0},                          /* P_FM2_SUS: not JUNO's */
+    {"CHORUS", F_ENUM, 0, 3, 0, N_JCHO, 0},
+};
 static const param_desc_t *juno_ed(uint32_t e, uint32_t id)
 {
-    return e == ENGI_JUNO && (id == P_JRANGE || id == P_JVCA) ? &JUNO_ED[id - P_JRANGE] : 0;
+    return e == ENGI_JUNO && (id == P_JRANGE || id == P_JVCA || id == P_JCHO) ? &JUNO_ED[id - P_JRANGE] : 0;
 }
 static uint32_t scale_count(const track_t *t);          /* seq.c */
 static const param_desc_t *track_desc(const track_t *t, uint32_t id)
@@ -650,7 +656,7 @@ static const page_t PAGES[] = {
                                                                           * (QNT MPC only), not a page of its own */
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
-    {"JUNO", FAM_EDIT, SC_TRACK, GR_NONE, {P_JRANGE, P_JVCA, 0xFF, 0xFF}},   /* fork: a JUNO track's (page_visible) */
+    {"JUNO", FAM_EDIT, SC_TRACK, GR_NONE, {P_JRANGE, P_JVCA, P_JCHO, 0xFF}},   /* fork: a JUNO track's (page_visible) */
     {"DRUM SOUND",FAM_EDIT,SC_DRUM,GR_NONE,{0,1,2,3}},
     {"DRUM MIX",FAM_EDIT,SC_DRUM,GR_NONE,{0,4,255,255}},
     /* FM6 only (page_visible): the patch as the DX7 has it, its operators (PRESETS picks one), the functions */

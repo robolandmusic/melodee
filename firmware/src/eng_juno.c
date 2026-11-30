@@ -9,10 +9,11 @@
  *   SUB (the square an octave down), NOIS. EDIT 2 (VCF): CUT, RES (it self-oscillates near 127), KEY (key tracking,
  *   around middle C), HPF (BOOST FLAT 236 754). The track's ENV -> FLT and LFO -> FLT move the cutoff (63 sweeps the
  *   whole range, as a Juno's ENV slider at 10), ENV -> PIT, LFO -> PIT the DCO.
- * The JUNO page: RANGE (16' 8' 4') and VCA, the instrument's switch: ENV is the track's ADSR on the VCA; GATE is full
+ * The JUNO page: RANGE (16' 8' 4'); VCA, the instrument's switch: ENV is the track's ADSR on the VCA; GATE is full
  *   while the key is held and shut within a block of its release, the ADSR still moving the filter (voice.c keeps it
- *   for ENV -> FLT / PIT / SHP). They are P_JRANGE and P_JVCA (core.h), two of the retired DIGITAL engine's operator
- *   values: no other engine reads them, and they are stored everywhere already, so no saved layout changes.
+ *   for ENV -> FLT / PIT / SHP); CHORUS (OFF, I, II, I+II: juno_chorus.c). They are P_JRANGE, P_JVCA and P_JCHO
+ *   (core.h), three of the retired DIGITAL engine's operator values: no engine one can pick reads them, and they are
+ *   stored everywhere already, so no saved layout changes.
  * The envelope and the LFO are the track's (voice.c); the presets' Juno values are converted to them.
  *
  * What differs from the Felucca fork's engine:
@@ -20,10 +21,11 @@
  *  - Each voice has its own noise generator (one a part there): the voices of a part may render on both cores.
  *  - The values EDIT 1 and 2 hold come in as p (the batch queue's copy, taken with the modulation matrix applied).
  *  - Its third VCA mode (an ADSR of its own, beyond a Juno, which no preset uses) is left out, as are its presets' FX
- *    sends: the instrument's chorus is not in this engine yet.
+ *    sends: the chorus is the sound's own here, in the mode its Juno-106 patch has (JUNO_CHO).
  * Four voices a part (.poly), each three points of the shared voice budget: the Felucca fork measured a voice at about
- * 7.5 .. 9 % of an FM-1. Not measured on Melodee yet. */
+ * 7.5 .. 9 % of an FM-1. Not measured on Melodee yet, nor is the chorus (one a part, whatever its voices). */
 #include "dco_dsp.c"
+#include "juno_chorus.c"
 
 #define JUNO_POLY 4u
 #define JUNO_UNITS 3u
@@ -41,8 +43,13 @@ typedef struct {
     int32_t nlp, nst;            /* the noise's low-pass and its generator (0: not seeded yet) */
     uint32_t sub;                /* the sub's flip-flop */
 } juno_voice_t;
-typedef struct { juno_voice_t v[JUNO_POLY]; } juno_part_t;
-static juno_part_t *juno_part(uint32_t part);          /* engines.c: the part's working state */
+typedef struct {
+    juno_voice_t v[JUNO_POLY];
+    juno_cho_t cho;
+    uint8_t range, gate, chorus; /* RANGE, VCA GATE and CHORUS as JUNO's last block had them (juno_latch) */
+} juno_part_t;
+static juno_part_t *juno_part(uint32_t part);          /* engines.c: the part's working state (taken if need be) .. */
+static int juno_part_live(uint32_t part);              /* .. and whether it has been */
 
 static const char *const N_JUNO_WAVE[] = {"OFF", "PLS", "SAW", "P+S"};
 static const char *const N_JUNO_HPF[] = {"BOOST", "FLAT", "236", "754"};
@@ -52,6 +59,17 @@ static juno_voice_t *juno_voice(const track_t *t, const voice_t *v)
     uint32_t i = (uint32_t)(v - t->v);
     juno_part_t *P = i < JUNO_POLY ? juno_part((uint32_t)(t - trk)) : 0;
     return P ? &P->v[i] : 0;
+}
+
+/* An engine switch writes the new engine's values at once, and JUNO's voices and chorus fade out under them (voice.c's
+ * pe_old keeps EDIT 1 and 2 alone): RANGE, VCA and CHORUS stay as they were until then */
+static void juno_latch(const track_t *t, juno_part_t *P)
+{
+    if (t->eng_req != ENGI_JUNO)
+        return;
+    P->range = (uint8_t)clamp(t->p[P_JRANGE], 0, 2);
+    P->gate = t->p[P_JVCA] == 1;
+    P->chorus = (uint8_t)clamp(t->p[P_JCHO], 0, 3);
 }
 
 static void juno_note_on(track_t *t, voice_t *v)
@@ -75,10 +93,11 @@ static void juno_render_into(track_t *t, voice_t *v, int32_t *out, uint32_t n, c
     uint32_t inc = m->inc, ph = v->ph[0], sub, i, epw;
     uint32_t wave = (uint32_t)clamp(p[P_E0], 0, 3), hpf = (uint32_t)clamp(p[P_E7], 0, 3);
     int32_t z[4], s1, s2, dco, dcv, nlp, nst;
-    int32_t pw, pdc, subg, noig, key, dac, inj = 0, rg = clamp(t->p[P_JRANGE], 0, 2);
+    int32_t pw, pdc, subg, noig, key, dac, inj = 0, rg;
     dco_vcf_t c;
     if (!S)
         return;
+    rg = juno_part((uint32_t)(t - trk))->range;          /* (juno_amp, before any voice renders) */
     sub = S->sub & 1u;
     s1 = S->hp1; s2 = S->hp2; dco = S->dco; dcv = S->dcv; nlp = S->nlp;
     nst = S->nst ? S->nst : JUNO_NOISE_SEED;
@@ -147,7 +166,11 @@ static void juno_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
  * voice ends (stage 4: voice.c ramps the block to 0, env_tick frees it next) */
 static int32_t juno_amp(track_t *t, voice_t *v, int32_t adsr)
 {
-    if (t->p[P_JVCA] != 1)
+    juno_part_t *P = juno_part((uint32_t)(t - trk));
+    if (!P)
+        return 0;
+    juno_latch(t, P);
+    if (!P->gate)
         return adsr;
     if (!v->active)                                      /* taken for another part: this block fades it */
         return 0;
@@ -158,8 +181,27 @@ static int32_t juno_amp(track_t *t, voice_t *v, int32_t adsr)
 }
 static uint32_t juno_units(const track_t *t) { (void)t; return JUNO_UNITS; }
 
-#include "juno_presets.h"        /* DCO_PRESETS, DCO_PX */
-_Static_assert(NELEM(DCO_PX) == NELEM(DCO_PRESETS), "DCO_PX: a row per preset");
+/* the part's chorus (mix.c mix_part): b, d, n, nr, from and to as jcho_run's, and what it returns. A silent part that
+ * has no working state yet takes none */
+static __attribute__((noinline)) const int32_t *juno_chorus(const track_t *t, int32_t *b, int32_t *d, uint32_t n,
+                                                            uint32_t nr, uint32_t from, uint32_t to)
+{
+    uint32_t part = (uint32_t)(t - trk);
+    juno_part_t *P = nr || juno_part_live(part) ? juno_part(part) : 0;
+    if (!P)
+        return 0;
+    juno_latch(t, P);
+    return jcho_run(&P->cho, P->chorus, b, d, n, nr, from, to, part * 8u + 5u);
+}
+/* the chorus still has something in its line (voice.c engine_block: an engine switch then fades it) */
+static int juno_ringing(const track_t *t)
+{
+    uint32_t part = (uint32_t)(t - trk);
+    return t->engine == ENGI_JUNO && juno_part_live(part) && juno_part(part)->cho.tail != 0;
+}
+
+#include "juno_presets.h"        /* DCO_PRESETS, DCO_PX, JUNO_CHO */
+_Static_assert(NELEM(DCO_PX) == NELEM(DCO_PRESETS) && NELEM(JUNO_CHO) == NELEM(DCO_PRESETS), "a row per preset");
 
 static const engine_t ENG_JUNO = {
     .name = "JUNO",
@@ -184,7 +226,7 @@ static const engine_t ENG_JUNO = {
     .poly = JUNO_POLY,
 };
 
-/* a factory preset's LFO, RANGE and VCA (apply_preset_to, after the rest: preset_t has no room for them) */
+/* a factory preset's LFO, RANGE, VCA and CHORUS (apply_preset_to, after the rest: preset_t has no room for them) */
 static void juno_track_loaded(track_t *t, uint32_t pi)
 {
     const int8_t *x;
@@ -199,4 +241,5 @@ static void juno_track_loaded(track_t *t, uint32_t pi)
     t->p[P_LD_SHP] = x[4];
     t->p[P_JRANGE] = (int16_t)(x[5] % 3);                /* 0 .. 2: 16' 8' 4' .. */
     t->p[P_JVCA] = (int16_t)(x[5] / 3);                  /* .. + 3 with the VCA a GATE */
+    t->p[P_JCHO] = JUNO_CHO[pi % NELEM(JUNO_CHO)];
 }

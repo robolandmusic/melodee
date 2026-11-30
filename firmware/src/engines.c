@@ -94,6 +94,7 @@ static fm6_part_t *fm6_part(uint32_t part) { return resource_get(RES_ENGINE0 + p
 static cz_part_t *cz_part(uint32_t part) { return resource_get(RES_ENGINE0 + part % NPART, sizeof(cz_part_t)); }
 static sid_part_t *sid_part(uint32_t part) { return resource_get(RES_ENGINE0 + part % NPART, sizeof(sid_part_t)); }
 static juno_part_t *juno_part(uint32_t part) { return resource_get(RES_ENGINE0 + part % NPART, sizeof(juno_part_t)); }
+static int juno_part_live(uint32_t part) { return resource[RES_ENGINE0 + part % NPART].size == sizeof(juno_part_t); }
 #if MELODEE_PROPHET
 static p5_part_t *p5_part(uint32_t part) { return resource_get(RES_ENGINE0 + part % NPART, sizeof(p5_part_t)); }
 #endif

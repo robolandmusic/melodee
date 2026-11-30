@@ -150,3 +150,15 @@ static const int8_t DCO_PX[][6] = {
     {96, 0, 0, 0, 51, 1},   /* THUD WAH */
     {0, 99, 0, 0, 0, 1},   /* GLASSY WAH */
 };
+/* Fork of Melodee, 2026-11-30: each preset's CHORUS, 0 OFF, 1 I, 2 II, 3 I+II (none has both): bit 0 is the chorus I
+ * switch of its fm-106 patch (p[27]), bit 1 chorus II (p[28]), the same at db39e04, at b795c3d and on 2026-11-30. It is
+ * on for exactly the presets that Felucca's dco_presets.h sends to its chorus */
+static const uint8_t JUNO_CHO[] = {
+    2, 1, 0, 0, 0, 2, 1, 0, 2, 0,   /* STRINGS .. */
+    1, 2, 2, 1, 2, 0, 2, 1, 1, 2,   /* STEEL DRUM .. */
+    1, 0, 1, 1, 1, 0, 0, 0, 0, 0,   /* BRASS SWEL .. */
+    0, 0, 0, 0, 0, 1, 2, 0, 2, 2,   /* BASSOON .. */
+    1, 0, 1, 0, 1, 0, 1, 1, 1, 1,   /* CHORUS VIB .. */
+    0, 0, 0, 1, 0, 0, 0, 0, 0, 1,   /* PIANO II .. */
+    1, 2, 2, 1, 0, 0, 1, 1, 2, 0,   /* KOTO .. */
+};

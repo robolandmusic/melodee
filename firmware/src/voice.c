@@ -637,6 +637,7 @@ static void engine_block(track_t *t)
         if (!t->xf_on) {
             for (i = 0; i < NVOICE; i++)
                 any |= t->v[i].active;
+            any |= juno_ringing(t);                     /* fork: JUNO's chorus rings out under the same fade */
             if (any) {
                 t->xf_on = 1;
                 t->xf = XF_BLOCKS;

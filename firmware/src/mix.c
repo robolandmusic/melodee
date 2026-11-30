@@ -156,6 +156,17 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
     }
     t->peak=pk;
 }
+/* Fork: the side of a stereo part (JUNO's chorus), + left and - right, at the middle's level, pan and send */
+static __attribute__((noinline)) void mix_side(const track_t *t,const int32_t *s,uint32_t n)
+{
+    uint32_t send=fx_send_on?fx_send_gain(t):0u,dk=(uint32_t)(t-trk)*8u+4u;
+    int32_t lvl=LEVEL_Q12[t->p[P_LEVEL] & 127],pan=t->p[P_PAN];
+    int32_t gl=4096-(pan>0?pan*64:0),gr=4096+(pan<0?pan*64:0);
+    for(uint32_t i=0;i<n;i++){
+        int32_t y=mix_level(s[i],lvl,i+dk);
+        mix_add((y*gl)>>12,-((y*gr)>>12),i,send);
+    }
+}
 #if MELODEE_MIX_FAST
 #define MIX_MONO_GENERAL mix_mono_general
 #else
@@ -301,8 +312,14 @@ static __attribute__((noinline)) void mix_part(track_t *t,uint32_t n)
     if(fx_profile_control>>30u && fx_profile_track((uint32_t)(t-trk))){for(uint32_t i=0;i<n;i++)part_buf[i]=((i&8u)?-8000:8000)+(int32_t)i*97;rendered=1;spread_on=0;}
 #endif
     AP_START(mix_start);
-    if(rendered){
-        mix_solo(t,part_buf,n);
+    const int32_t *side=0;
+    if(rendered)mix_solo(t,part_buf,n);
+    if(t->engine==ENGI_JUNO){                           /* fork: its chorus, also while it rings out after the voices;
+                                                         * an engine switch fades it as track_render_audio its voices */
+        uint32_t xf=t->xf_on?(uint32_t)t->xf*(32768u/XF_BLOCKS):32768u;
+        side=juno_chorus(t,part_buf,spread_on?spread_buf:0,n,(uint32_t)rendered,t->xf_on?xf+32768u/XF_BLOCKS:xf,xf);
+    }
+    if(rendered || side){
         if(spread_on)mix_spread(t,part_buf,n);
         else{
             mix_cache_t *mc=&mix_cache[(uint32_t)(t-trk)];
@@ -310,6 +327,7 @@ static __attribute__((noinline)) void mix_part(track_t *t,uint32_t n)
             void (*volatile mix)(track_t *,int32_t *,uint32_t,const mix_cache_t *)=mix_mono_samples;
             mix(t,part_buf,n,mc);
         }
+        if(side)mix_side(t,side,n);
     }
     AP_END(AP_MIX,mix_start);
     if(mod.on)mod_end(t);

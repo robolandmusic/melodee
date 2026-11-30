@@ -9,8 +9,13 @@
  * 5. the HPF's four positions at 55 Hz. 6. KEY tracks the keyboard. 7. a retrigger does not click.
  * 8. VCA GATE: the level holds at SUS 0 while the filter closes, no click, the voice free at once.
  * 9. four voices a part, three budget points each; UNISON's voices start apart.
- * 10. every preset sounds, loads its RANGE and VCA, and renders the same twice from the same state.
- * 11. the batch queue's path (its own copy of EDIT's values) renders the same samples as the direct one. */
+ * 10. every preset sounds, loads its RANGE, VCA and CHORUS, and renders the same twice from the same state.
+ * 11. the batch queue's path (its own copy of EDIT's values) renders the same samples as the direct one.
+ * The fork's own, the chorus (juno_chorus.c):
+ * 12. each mode's taps, measured with impulses: their middle, swing, rate and phase; the gains, the low-passes, bounds.
+ * 13. OFF is untouched mono, I and II are wide, I+II is mono; with SPREAD the dry keeps its places.
+ * 14. no click from a change of mode; out of silence it is there at once; after the last voice it rings out, then
+ *     exact silence. 15. an engine switch fades the voices and the chorus as they were, also a chorus ringing alone. */
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -38,6 +43,7 @@ static void setup(const int16_t *e, int range, int vca)
         trk[0].p[P_E0 + i] = e[i];
     trk[0].p[P_JRANGE] = (int16_t)range;
     trk[0].p[P_JVCA] = (int16_t)vca;
+    trk[0].p[P_JCHO] = 0;
     trk[0].p[P_ATK] = 0;
     trk[0].p[P_SUS] = 127;
     trk[0].p[P_REL] = 10;
@@ -190,8 +196,9 @@ static void dc_and_bounds(void)
     for (k = 0; k < 512u; k++) {                      /* WAVE x CUT x RES x KEY x SUB x NOIS x HPF corners */
         int16_t e[8] = {(int16_t)(k & 3u), 0, k & 64u ? 127 : 0, k & 128u ? 127 : 0, k & 4u ? 127 : 0,
                         k & 8u ? 127 : 0, k & 16u ? 127 : 0, (int16_t)(k & 32u ? (k & 256u ? 0 : 3) : 1)};
-        for (uint32_t mixed = 0; mixed < 2u; mixed++) {
+        for (uint32_t mixed = 0; mixed < 3u; mixed++) {   /* the voices' sum; the mix; the mix with chorus I */
             setup(e, 1, 0);
+            trk[0].p[P_JCHO] = mixed == 2u;
             trk[0].p[P_LEVEL] = 127;
             for (i = 0; i < 6u; i++)
                 trk_note_on(&trk[0], 24 + 12 * i, 127);
@@ -397,7 +404,7 @@ static void voices(void)
 static void presets(void)
 {
     static int32_t a[FS / 2 / CTL * CTL], b[CTL];
-    uint32_t pi, i, k, pass, same = 1, sound = 1, range = 1, gates = 0;
+    uint32_t pi, i, k, pass, same = 1, sound = 1, range = 1, gates = 0, cho[4] = {0, 0, 0, 0};
     for (pi = 0; pi < ENG_JUNO.npresets; pi++) {
         int32_t peak = 0;
         for (pass = 0; pass < 2u; pass++) {
@@ -417,11 +424,15 @@ static void presets(void)
             sound = 0;
         }
         range &= trk[0].p[P_JRANGE] + 3 * trk[0].p[P_JVCA] == DCO_PX[pi][5] && trk[0].p[P_LRATE] == DCO_PX[pi][0] &&
-                 trk[0].p[P_JRANGE] <= JUNO_ED[0].max && trk[0].p[P_JVCA] <= JUNO_ED[1].max;
+                 trk[0].p[P_JRANGE] <= JUNO_ED[0].max && trk[0].p[P_JVCA] <= JUNO_ED[1].max &&
+                 trk[0].p[P_JCHO] == JUNO_CHO[pi] && trk[0].p[P_JCHO] <= JUNO_ED[3].max;
         gates += trk[0].p[P_JVCA] == 1;
+        cho[trk[0].p[P_JCHO] & 3]++;
     }
     check("70 presets, each sounding", ENG_JUNO.npresets == 70u && sound);
-    check("a preset brings its LFO, RANGE and VCA (some of them GATE), within their ranges", range && gates > 0);
+    check("a preset brings its LFO, RANGE, VCA (some of them GATE) and CHORUS, within their ranges", range && gates > 0);
+    check("the presets' choruses as fm-106's patches have them: 32 off, 24 I, 14 II",
+          cho[0] == 32u && cho[1] == 24u && cho[2] == 14u && !cho[3]);
     check("the same state renders the same samples again (every preset)", same);
 }
 
@@ -452,8 +463,245 @@ static void batch_parity(void)
     check("the batch queue's copy of EDIT's values renders the same samples (every preset)", same);
 }
 
+/* --------------------------------------------------------- the chorus --- */
+#define IMP 512                  /* samples from one impulse to the next: past the longest delay */
+static juno_cho_t CHO;
+
+/* group delay (at DC) of the wet part of an impulse's response y (the dry is y[0]) */
+static double wet_delay(const double *y)
+{
+    double s = 0, m = 0;
+    for (uint32_t j = 20; j < IMP; j++) { s += y[j]; m += y[j] * j; }
+    return s ? m / s : 0;
+}
+static double wet_db(const double *y, double hz)         /* the wet's level at hz against its level at DC */
+{
+    double re = 0, im = 0, dc = 0;
+    for (uint32_t j = 20; j < IMP; j++) {
+        re += y[j] * cos(2 * M_PI * hz / FS * j);
+        im += y[j] * sin(2 * M_PI * hz / FS * j);
+        dc += y[j];
+    }
+    return 10 * log10((re * re + im * im) / (dc * dc));
+}
+
+static void chorus_taps(void)
+{
+    static const double HZ[3] = {0.514, 0.863, 9.75};
+    static const double FREQ[3] = {1000, 9700, 15000};
+    static double l[IMP], r[IMP], dl[20 * FS / IMP];
+    char what[220];
+    for (uint32_t mode = 1; mode <= 3u; mode++) {
+        double lo = 1e9, hi = -1e9, mid = 0, off = 0, first = 0, last = 0, rate, swing, db[3] = {0, 0, 0};
+        uint32_t k, i, j, n = 20u * FS / IMP, crossings = 0;
+        int32_t wide = 0;
+        memset(&CHO, 0, sizeof CHO);
+        for (k = 0; k < n; k++) {
+            double dr;
+            for (i = 0; i < IMP; i += CTL) {
+                int32_t b[CTL] = {0};
+                const int32_t *side;
+                if (!i) b[0] = 400000;
+                side = jcho_run(&CHO, mode, b, 0, CTL, 1, 32768, 32768, 0);
+                for (j = 0; j < CTL; j++) {
+                    l[i + j] = b[j] + side[j];
+                    r[i + j] = b[j] - side[j];
+                    wide |= side[j];
+                }
+            }
+            dl[k] = wet_delay(l);
+            dr = wet_delay(r);
+            lo = dl[k] < lo ? dl[k] : lo;
+            hi = dl[k] > hi ? dl[k] : hi;
+            off = fabs(mode == 3u ? dl[k] - dr : (dl[k] + dr) / 2 - (JCHO_MID + 2.7)) > off ?
+                  fabs(mode == 3u ? dl[k] - dr : (dl[k] + dr) / 2 - (JCHO_MID + 2.7)) : off;
+            for (j = 0; j < 3u; j++) db[j] += wet_db(l, FREQ[j]) / n;
+        }
+        mid = (lo + hi) / 2;
+        swing = (hi - lo) / 2;
+        for (k = 1; k < n; k++)
+            if (dl[k - 1] < mid && dl[k] >= mid) {
+                double at = k - 1 + (mid - dl[k - 1]) / (dl[k] - dl[k - 1]);
+                if (!crossings++) first = at;
+                last = at;
+            }
+        rate = crossings > 1u ? (crossings - 1) / ((last - first) * IMP / FS) : 0;
+        snprintf(what, sizeof what, "chorus %s: %.1f +-%.1f samples (want %.1f +-%d) at %.3f Hz (want %.3f)", N_JCHO[mode],
+                 mid, swing, JCHO_MID + 2.7, (int)JCHO[mode - 1u].dep, rate, HZ[mode - 1u]);
+        check(what, fabs(mid - (JCHO_MID + 2.7)) < 1.5 && fabs(swing - JCHO[mode - 1u].dep) < (mode == 3u ? 0.8 : 2.5) &&
+                    fabs(rate / HZ[mode - 1u] - 1) < 0.01);
+        snprintf(what, sizeof what, "chorus %s: %s (worst %.2f samples)", N_JCHO[mode],
+                 mode == 3u ? "both taps together, mono" : "its taps in antiphase, wide", off);
+        check(what, mode == 3u ? !wide && off < 1e-9 : wide && off < 1.5);
+        snprintf(what, sizeof what, "chorus %s: the taps' low-passes: 1 kHz %.1f dB, 9.7 kHz %.1f dB, 15 kHz %.1f dB",
+                 N_JCHO[mode], db[0], db[1], db[2]);
+        check(what, fabs(db[0]) < 0.5 && db[1] < -5 && db[1] > -11 && db[2] < -22);
+    }
+}
+
+static void chorus_levels(void)
+{
+    int32_t b[CTL], d[CTL], b0[CTL], d0[CTL], peak = 0, gain_lo = 1 << 30, gain_hi = 0, skew = 0, off = 0;
+    uint32_t i, j, r = 12345;
+    char what[200];
+    const int32_t *side;
+    memset(&CHO, 0, sizeof CHO);
+    for (i = 0; i < FS / CTL; i++) {                    /* a steady level: dry + wet, nothing at the side */
+        for (j = 0; j < CTL; j++) b[j] = 100000;
+        side = jcho_run(&CHO, 1, b, 0, CTL, 1, 32768, 32768, 0);
+        if (i > 32u)
+            for (j = 0; j < CTL; j++) {
+                gain_lo = b[j] < gain_lo ? b[j] : gain_lo;
+                gain_hi = b[j] > gain_hi ? b[j] : gain_hi;
+                skew = abs(side[j]) > skew ? abs(side[j]) : skew;
+            }
+    }
+    snprintf(what, sizeof what, "chorus: dry 0.647 + wet 0.943 of a steady 100000: %d .. %d, the side at most %d", gain_lo,
+             gain_hi, skew);
+    check(what, gain_lo > 158800 && gain_hi < 159200 && skew <= 4);
+    for (uint32_t mode = 1; mode <= 3u; mode++)          /* the largest sum there can be, at every pace */
+        for (uint32_t pace = 1; pace < 400u; pace += pace < 8u ? 1u : 37u) {
+            memset(&CHO, 0, sizeof CHO);
+            for (i = 0; i < FS / 8u / CTL; i++) {
+                for (j = 0; j < CTL; j++) {
+                    r = r * 1664525u + 1013904223u;
+                    b[j] = (pace == 1u ? r >> 31 : ((i * CTL + j) / pace) & 1u) ? JCHO_MAX : -JCHO_MAX;
+                }
+                side = jcho_run(&CHO, mode, b, 0, CTL, 1, 32768, 32768, 0);
+                for (j = 0; j < CTL; j++) {
+                    peak = abs(b[j] + side[j]) > peak ? abs(b[j] + side[j]) : peak;
+                    peak = abs(b[j] - side[j]) > peak ? abs(b[j] - side[j]) : peak;
+                }
+            }
+        }
+    snprintf(what, sizeof what, "chorus: bounded for the largest sum (%d in, %d out on a side)", JCHO_MAX, peak);
+    check(what, peak > JCHO_MAX && peak < JCHO_MAX * 5 / 2);
+    memset(&CHO, 0, sizeof CHO);                         /* SPREAD: 2 d - b, the dry's side, is the dry's at its share */
+    for (i = 0; i < 200u; i++) {
+        for (j = 0; j < CTL; j++) {
+            r = r * 1664525u + 1013904223u;
+            b0[j] = b[j] = (int32_t)(r >> 14) - 131072;
+            r = r * 1664525u + 1013904223u;
+            d0[j] = d[j] = (int32_t)(r >> 14) - 131072;
+        }
+        jcho_run(&CHO, 1, b, d, CTL, 1, 32768, 32768, 0);
+        for (j = 0; j < CTL; j++) {
+            int32_t e = abs(2 * d[j] - b[j] - mulq16(2 * d0[j] - b0[j], JCHO_DRY));
+            off = e > off ? e : off;
+        }
+    }
+    snprintf(what, sizeof what, "chorus: with SPREAD the dry's voices keep their places (off by %d at most)", off);
+    check(what, off <= 1);
+}
+
+/* one mixed block (mix_l, mix_r: before MASTER, its DC blocker and limiter); the largest step and peak of either side */
+static int32_t PREV[2];
+static int cho_mix(int32_t *step, int32_t *peak, int *wide)
+{
+    static int32_t o[2 * CTL];
+    int any = 0;
+    mix_block(o, CTL);
+    for (uint32_t j = 0; j < CTL; j++) {
+        int32_t a = abs(mix_l[j] - PREV[0]), c = abs(mix_r[j] - PREV[1]);
+        PREV[0] = mix_l[j];
+        PREV[1] = mix_r[j];
+        a = a > c ? a : c;
+        if (step) *step = a > *step ? a : *step;
+        if (peak) *peak = abs(mix_l[j]) > *peak ? abs(mix_l[j]) : *peak;
+        if (wide) *wide |= mix_l[j] != mix_r[j];
+        any |= mix_l[j] | mix_r[j];
+    }
+    return any != 0;
+}
+static uint32_t cho_active(void)
+{
+    uint32_t act = 0;
+    for (uint32_t j = 0; j < NVOICE; j++) act += trk[0].v[j].active != 0;
+    return act;
+}
+
+static void chorus_mix(void)
+{
+    static const int16_t E[8] = {2, 0, 0, 0, 30, 20, 0, 1};
+    static const uint8_t SEQ[9] = {0, 1, 0, 2, 1, 3, 2, 3, 0};
+    int32_t steady = 0, at = 0, off, peak;
+    uint32_t i, k, ring = 0, ok;
+    int wide[4], quiet = 0, back = 0;
+    char what[200];
+    for (uint32_t mode = 0; mode < 4u; mode++) {
+        setup(E, 1, 0);
+        trk[0].p[P_JCHO] = (int16_t)mode;
+        trk_note_on(&trk[0], 45, 100);
+        wide[mode] = 0;
+        cho_mix(0, 0, &wide[mode]);
+        if (mode == 2u)
+            check("chorus: out of silence it is there at once", juno_part(0)->cho.mode == 2u &&
+                  juno_part(0)->cho.g == 32768);
+        for (i = 0; i < FS / CTL; i++) cho_mix(0, 0, &wide[mode]);
+        if (!mode)
+            check("chorus OFF: nothing of it runs", !juno_part(0)->cho.mode && !juno_part(0)->cho.tail &&
+                  !juno_part(0)->cho.w && !juno_part(0)->cho.ph);
+    }
+    check("the mix: OFF is mono, I and II are stereo, I+II is mono", !wide[0] && wide[1] && wide[2] && !wide[3]);
+
+    setup(E, 1, 0);                                      /* changes of mode under a held note */
+    trk_note_on(&trk[0], 45, 100);
+    for (k = 0; k < NELEM(SEQ); k++) {
+        trk[0].p[P_JCHO] = SEQ[k];
+        for (i = 0; i < FS / 2u / CTL; i++)
+            cho_mix(i >= FS / 4u / CTL ? &steady : k && i < 64u ? &at : 0, 0, 0);
+        if (juno_part(0)->cho.mode != SEQ[k]) at = 1 << 30;
+    }
+    snprintf(what, sizeof what, "chorus: no click from a change of mode (largest step %d, %d steady), each mode reached", at,
+             steady);
+    check(what, at <= steady * 3 / 2 + 8);
+
+    setup(E, 1, 1);                                      /* a GATE voice shuts at once: the line rings out */
+    trk[0].p[P_E4] = 40;
+    trk[0].p[P_JCHO] = 1;
+    trk_note_on(&trk[0], 45, 100);
+    for (i = steady = off = 0; i < FS / 2u / CTL; i++) cho_mix(i > FS / 4u / CTL ? &steady : 0, 0, 0);
+    trk_note_off(&trk[0], 45);
+    for (i = 0; i < 64u; i++) {
+        int any = cho_mix(&off, 0, 0);
+        if (cho_active()) continue;
+        if (any) { ring++; back |= quiet; } else quiet = 1;
+    }
+    for (i = 0, ok = 1; i < JCHO_LEN; i++) ok &= !juno_part(0)->cho.line[i];
+    snprintf(what, sizeof what, "chorus: rings out for %u blocks, then exact silence, all cleared (step %d, %d steady)", ring,
+             off, steady);
+    check(what, ring >= 3u && ring <= JCHO_TAIL + 1u && quiet && !back && ok && !juno_part(0)->cho.tail &&
+                off <= steady * 3 / 2 + 8);
+
+    for (uint32_t alone = 0; alone < 2u; alone++) {      /* an engine switch: under a voice, and under the tail alone */
+        uint32_t range = 9, fading = 0;
+        setup(E, 1, (int)alone);
+        trk[0].p[P_JCHO] = 1;
+        trk_note_on(&trk[0], 45, 100);
+        for (i = steady = peak = off = 0; i < FS / 2u / CTL; i++) cho_mix(i > FS / 4u / CTL ? &steady : 0, &peak, 0);
+        if (alone) {
+            trk_note_off(&trk[0], 45);
+            for (i = 0; i < 8u && cho_active(); i++) cho_mix(0, 0, 0);
+        }
+        trk[0].eng_req = 3;                              /* SID, its values written at once, as the UI does */
+        for (k = 0; k < 8u; k++) trk[0].p[P_E0 + k] = ENG_SID.edit[k].def;
+        trk[0].p[P_JRANGE] = trk[0].p[P_JVCA] = trk[0].p[P_JCHO] = 0;
+        for (i = 0; i < 16u; i++) {
+            cho_mix(&off, 0, 0);
+            if (trk[0].engine == ENGI_JUNO && trk[0].xf_on) { fading++; range = juno_part(0)->range; }
+        }
+        snprintf(what, sizeof what, "engine switch %s: faded over %u blocks at JUNO's own RANGE (step %d, %d steady)",
+                 alone ? "while the chorus rings out alone" : "under a voice with chorus", fading, off, steady);
+        check(what, fading == XF_BLOCKS && range == 1u && trk[0].engine == 3 && !PREV[0] && !PREV[1] &&
+                    off <= steady + peak / 50 + 8);
+    }
+}
+
 int main(void)
 {
+    chorus_taps();
+    chorus_levels();
+    chorus_mix();
     pitch();
     dc_and_bounds();
     resonance();

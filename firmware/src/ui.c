@@ -317,7 +317,7 @@ static int page_visible(uint32_t i)
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return drum_track(TSEL);
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] == P_JRANGE && str_eq(PAGES[i].title, "JUNO"))
-        return TSEL->eng_req == ENGI_JUNO;             /* fork: JUNO's RANGE and VCA */
+        return TSEL->eng_req == ENGI_JUNO;             /* fork: JUNO's RANGE, VCA and CHORUS */
     if(TSEL->eng_req==ENGI_CZ && PAGES[i].scope==SC_ENGINE && PAGES[i].fam==FAM_EDIT && (PAGES[i].id[0]==P_E0 || PAGES[i].id[0]==P_E4))return 0;
     if (PAGES[i].scope == SC_CZ)                       /* (PHASE's CZ mode; PHASE retired without MELODEE_LEGACY_EXTRAS) */
         return TSEL->eng_req == 2u && eng_ok(2u) && TSEL->p[P_E7] == 1;
