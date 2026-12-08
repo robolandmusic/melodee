@@ -29,6 +29,13 @@ static void core1_test_stall(void *unused) { (void)unused; for (;;) ; }
 #ifdef FM1_IRQ_TARGET
 static void stack_report(uint32_t *v);                  /* main.c: the stacks' high-water marks */
 #endif
+/* PROJECT reaches every project slot (this fork; stock: the first four). The device reads each from flash; a host
+ * build keeps its slots in RAM (project.c proj_slot), so there it reaches only those. */
+#ifdef FM1_IRQ_TARGET
+#define ED_PROJ_SLOTS PROJ_SLOTS
+#else
+#define ED_PROJ_SLOTS ((uint32_t)(sizeof proj_slot / sizeof proj_slot[0]))
+#endif
 static uint8_t ed_out[1024];                        /* the longest: a NAMES page (PROPHET pages its 201) */
 static uint32_t ed_n;
 
@@ -816,18 +823,18 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(TSEL->preset);
         ed_b(TSEL->preset >> 7);
         break;
-    case ED_PROJECT:                                       /* 0 = load, 1 = save, 2 = query; slot 0..3 */
-        if (na < 2u || a[0] > 2u || a[1] >= 4u)
+    case ED_PROJECT:                                       /* 0 = load, 1 = save, 2 = query; slot 0..31 (stock 0..3) */
+        if (na < 2u || a[0] > 2u || a[1] >= ED_PROJ_SLOTS)
             return;
         if (a[0] == 1u) {
             if (ed_flash_stop() || project_save(a[1]))
                 return;                              /* the legacy reply has no failure bit: do not confirm a failed save */
         }
         else if (a[0] == 0u)
-            project_load(a[1] & 3u);
+            project_load(a[1]);
         ed_b(a[0]);
-        ed_b(a[1] & 3u);
-        ed_b(project_used(a[1] & 3u));
+        ed_b(a[1]);
+        ed_b(project_used(a[1]));
         break;
     case ED_NAMES: {                                       /* engine [, first lo, hi] -> preset names of an engine */
         const engine_t *en;

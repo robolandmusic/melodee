@@ -310,6 +310,17 @@ static int malformed_saves(void)
     bad += check("UP_STORE rejects bytes after its name terminator without saving",
                  request(ED_UP_STORE, name, sizeof name) == 8u && host_wire[6] == 1 && !up_used(0));
     bad += check("a successful PROJECT save confirms its slot", request(ED_PROJECT, save, sizeof save) == 9u && project_used(0));
+    {                                                 /* (fork: every slot; a host build has four, the device 32) */
+        const uint8_t n = (uint8_t)(ED_PROJ_SLOTS - 1u), last[] = {1, n}, ask[] = {2, n}, load[] = {0, n};
+        bad += check("PROJECT reaches every slot of the build", ED_PROJ_SLOTS == sizeof proj_slot / sizeof proj_slot[0]);
+        bad += check("PROJECT saves the last slot and replies with its number whole",
+                     request(ED_PROJECT, last, sizeof last) == 9u && host_wire[5] == 1u && host_wire[6] == n &&
+                     host_wire[7] == 1u && project_used(n));
+        bad += check("PROJECT queries the last slot", request(ED_PROJECT, ask, sizeof ask) == 9u && host_wire[5] == 2u &&
+                     host_wire[6] == ED_PROJ_SLOTS - 1u && host_wire[7] == 1u);
+        bad += check("PROJECT loads the last slot", request(ED_PROJECT, load, sizeof load) == 9u && host_wire[5] == 0u &&
+                     host_wire[6] == ED_PROJ_SLOTS - 1u && host_wire[7] == 1u && proj_cur == ED_PROJ_SLOTS - 1u);
+    }
     old = proj_slot[0];
     TSEL->p[P_LEVEL] = 21; song.playing = 1; host_progress = 0;
     bad += check("PROJECT never confirms an old used slot when STOP timed out",

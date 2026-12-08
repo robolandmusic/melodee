@@ -24,6 +24,7 @@ is not safe to install, and a passing run still needs a careful first try on the
 | JUNO chorus (I, II, I+II), stored with each sound | Built, all host tests pass (2026-11-30); not yet on hardware, its cost not measured |
 | Web editor: JUNO (RANGE, VCA and CHORUS controls), library fix | All web tests pass (2026-11-30), with the simulated device only |
 | Version name `v1.6.1-rob1`; the package compared with official 1.6.0 and 1.6.1 | All tests pass (2026-11-30): the boot sector is the same as in both, the update loader is 1.6.1's; not yet on hardware |
+| `v1.6.1-rob2`: the editor's PROJECT command loads, saves and queries all 32 projects | Not yet built |
 | Web editor: switching between backups | Not started |
 | Backup compatibility check against a v1.6.0 backup | A real v1.6.0 backup, checked on its owner's PC (2026-11-30): what it compares is the same as on stock but for the retired kits; not yet on hardware |
 
@@ -114,6 +115,14 @@ Modified 2026-11-30:
   with the official 1.6.0 and 1.6.1 packages: the boot sector (the loader skips it only if it is the same), the boot
   marker, the configuration sector, the update loader, and that the app expects exactly the factory data its package
   carries. The restore checker now generates each source's tables itself and requires them to be the same.
+
+Modified 2026-12-08:
+
+- **PROJECT reaches all 32 projects** (stock: the first four, and no reply for the others). The editor's `PROJECT`
+  command (9) loads, saves and queries slots 0..31, with the same reply. This lets a remote such as a set-list
+  player load projects 5 to 32. Host test builds keep their four project slots in RAM, so there it still stops at
+  four. Files: `firmware/src/editor.c`, `tests/editor_test.c`, `web/EDITOR_PROTOCOL.md`.
+- **Version name** `v1.6.1-rob2` (`firmware/src/melodee.c`).
 
 ## Compatibility notes
 
